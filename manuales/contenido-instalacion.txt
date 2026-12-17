@@ -1,0 +1,137 @@
+@TT Manual de Instalación del Portal Turístico de Puno en Amazon Web Services
+@C Yakelin Larico
+@C Escuela Profesional de Ingeniería de Software, Universidad Nacional de Juliaca
+@C [Nombre y código del curso]
+@C [Nombre del docente]
+@C 17 de diciembre de 2026
+@PB
+@H1 Manual de Instalación del Portal Turístico de Puno en Amazon Web Services
+@P Este manual explica, paso a paso, cómo instalar desde cero la tienda virtual de turismo de Puno en Amazon Web Services (AWS). Al terminar, el portal queda publicado en internet con HTTPS, con su catálogo de tours, el pago en línea con Mercado Pago, el registro de usuarios y el asistente Qori, que responde por texto y por voz con ayuda de Gemini.
+@P Está dirigido a quien tenga que desplegar el sistema por primera vez o volver a montarlo en otra cuenta. No hace falta experiencia previa con Liferay ni con n8n, pero sí saber abrir una terminal y copiar comandos. La configuración de cada servicio una vez instalado se detalla en el Manual de Configuración, y la forma de usar el portal, en el Manual de Uso.
+@H1 Descripción General del Sistema
+@P El sistema completo corre en una sola instancia de Amazon EC2, un servidor virtual que se alquila por horas (Amazon Web Services [AWS], s.f.-d). Dentro de ella, Docker Compose levanta seis contenedores que trabajan juntos (Docker, s.f.). Caddy recibe todo el tráfico por HTTPS y lo reparte: las páginas van a Liferay y las consultas del chat y de los pagos van a n8n (Caddy, s.f.). La Figura 1 muestra cómo se enlazan todas las piezas.
+@FIG Figura 1|Flujograma del Sistema Turismo Puno en AWS|a00-flujograma.png|Elaboración propia. La parte 1 se ejecuta una sola vez (instalación); la parte 2 ocurre cada vez que alguien visita el portal.
+@P La Tabla 1 resume los componentes que se instalan y la función de cada uno.
+@TABLE Tabla 1|Componentes del Sistema
+Componente | Versión | Función
+Liferay Portal CE | 7.4.3.112 GA112 | Portal web, usuarios y registro (Liferay, s.f.)
+Portlet Turismo Puno | 1.0.0 (Java 8) | Página de la tienda: tours, reserva, pago y chat
+n8n | 1.80.0 | Cuatro flujos: asistente con Gemini y tres de pagos
+Google Gemini | gemini-3.5-flash-lite | Redacta las respuestas del asistente (Google, s.f.)
+Mercado Pago | Checkout Pro | Cobro de las reservas en soles (Mercado Pago, s.f.-a)
+PostgreSQL | 15 | Base de datos de Liferay
+Caddy | 2.8.4 | HTTPS automático y reparto de rutas
+Amazon S3 | — | Código del proyecto y copias de seguridad (AWS, s.f.-e)
+@NOTE Las versiones están fijadas en el archivo docker-compose.yml.
+@END
+@H1 Requisitos
+@P Antes de empezar conviene tener todo lo de la Tabla 2. La instalación completa toma unos 30 minutos, de los cuales Liferay ocupa entre 5 y 10 en su primer arranque.
+@TABLE Tabla 2|Requisitos para la Instalación
+Requisito | Para qué se usa
+Cuenta de AWS Academy con acceso al Learner Lab | Crear la instancia EC2 y el bucket S3 (AWS, s.f.-a)
+PC con Windows 10 u 11 y Git para Windows | Descargar el código y ejecutar los scripts .sh con Git Bash
+AWS CLI versión 2 | Crear los recursos de AWS desde la terminal
+Java 17 o superior (opcional) | Compilar el portlet en la PC antes de subirlo
+Clave de la API de Gemini | Activar las respuestas con inteligencia artificial
+Access Token de prueba de Mercado Pago | Activar los pagos en línea (Mercado Pago, s.f.-b)
+Navegador Chrome o Edge | Probar el portal y el asistente de voz
+@NOTE Docker no se instala en la PC: solo corre dentro de la instancia EC2.
+@END
+@H1 Procedimiento de Instalación
+@H2 Paso 1: Descargar el Código desde GitHub
+@P Todo el código del proyecto está publicado en el repositorio github.com/YakelinChipana81/turismo-puno-aws. Para descargarlo se usa el comando git clone (GitHub, s.f.):
+@CODE
+git clone https://github.com/YakelinChipana81/turismo-puno-aws.git
+cd turismo-puno-aws
+@END
+@P La carpeta descargada contiene el portlet Java (liferay-portlet), los flujos y el catálogo de n8n (n8n), los scripts de AWS (deploy/aws) y el archivo docker-compose.yml (Figura 2).
+@FIG Figura 2|Descarga del Proyecto desde GitHub|i01-git-clone.png|Comandos ejecutados en Git Bash.
+@H2 Paso 2: Iniciar el Learner Lab y Configurar la AWS CLI
+@N 1.	En el curso de AWS Academy, abrir Launch AWS Academy Learner Lab y pulsar Start Lab. Esperar a que el indicador junto a AWS se ponga verde.
+@N 2.	Pulsar AWS Details y, junto a AWS CLI, elegir Show. Copiar el bloque que empieza con [default].
+@N 3.	Instalar la AWS CLI con winget install --id Amazon.AWSCLI -e y pegar el bloque copiado en el archivo %USERPROFILE%\.aws\credentials.
+@N 4.	Crear el archivo %USERPROFILE%\.aws\config con la región us-east-1 y comprobar la conexión con aws sts get-caller-identity (Figura 3).
+@FIG Figura 3|Instalación y Verificación de la AWS CLI|i02-aws-cli.png|Las claves aparecen enmascaradas. Las credenciales del Learner Lab vencen al terminar cada sesión.
+@H2 Paso 3: Compilar el Portlet (Opcional)
+@P El servidor compila el portlet por su cuenta al arrancar, pero compilarlo antes en la PC permite detectar errores sin esperar a AWS. Desde la carpeta liferay-portlet se ejecuta ./mvnw.cmd clean package; el resultado correcto termina con BUILD SUCCESS (Figura 4).
+@FIG Figura 4|Compilación del Portlet con Maven|i08-compilacion.png|El archivo generado es target/pe.edu.unaj.turismo.puno.portlet-1.0.0.jar.
+@H2 Paso 4: Subir el Código a Amazon S3
+@P La instancia descarga el proyecto desde un bucket de S3 al arrancar. Primero se regeneran los flujos de n8n a partir del catálogo de tours y luego se sube el paquete:
+@CODE
+python n8n/build_workflows.py
+aws s3 mb s3://puno-turismo-125389507342
+tar -czf ../puno-turismo.tgz --exclude=./liferay-portlet/target .
+aws s3 cp ../puno-turismo.tgz s3://puno-turismo-125389507342/puno-turismo.tgz
+@END
+@P El nombre del bucket debe ser único en todo AWS; por eso incluye el número de cuenta (Figura 5).
+@FIG Figura 5|Creación del Bucket y Subida del Proyecto|i03-subida-s3.png|Comandos ejecutados con la AWS CLI.
+@H2 Paso 5: Crear la Instancia EC2
+@P El script deploy/aws/learner-lab.sh crea el grupo de seguridad y lanza una instancia t3.large con Amazon Linux 2023, 30 GB de disco, la llave vockey y el rol LabRole. Al arrancar, la instancia instala Docker, descarga el código de S3 y ejecuta instalar.sh, que crea el archivo .env y levanta los contenedores.
+@CODE
+MI_IP=<ip-de-administracion>/32 bash deploy/aws/learner-lab.sh s3://puno-turismo-125389507342/puno-turismo.tgz
+@END
+@P La Figura 6 muestra la salida del script, y las Figuras 7 y 8, la instancia ya creada en la consola de AWS.
+@FIG Figura 6|Creación de la Instancia y Asociación de la IP Elástica|i04-creacion-ec2.png|Salida del script learner-lab.sh y de los comandos de la IP elástica.
+@FIG Figura 7|Instancias EC2 en la Consola de AWS|i09-ec2-instancias.png|La instancia puno-turismo aparece en ejecución.
+@FIG Figura 8|Detalle de la Instancia puno-turismo|i05-ec2-detalle.png|Tipo t3.large, IP elástica 32.201.178.204 y rol LabRole.
+@H2 Paso 6: Asignar la IP Elástica y Revisar los Puertos
+@P En el Learner Lab la instancia se apaga al cerrar la sesión y, al encenderse, recibe otra IP. Para que la dirección del portal no cambie se reserva una IP elástica y se asocia a la instancia (AWS, s.f.-c):
+@CODE
+aws ec2 allocate-address --domain vpc
+aws ec2 associate-address --instance-id <id-de-la-instancia> --allocation-id <id-de-la-asignacion>
+@END
+@P Con la IP 32.201.178.204 el portal queda en https://32-201-178-204.sslip.io. El grupo de seguridad deja abiertos los puertos 80 y 443 para todos y el 5678, del editor de n8n, solo para la IP de administración (Figuras 9 y 10).
+@FIG Figura 9|IP Elástica Asignada a la Instancia|i10-ip-elastica.png|Consola de EC2, sección Direcciones IP elásticas.
+@FIG Figura 10|Reglas de Entrada del Grupo de Seguridad|i06-security-group.png|Puertos 22, 80, 443 y 5678.
+@H2 Paso 7: Verificar los Servicios
+@P Los comandos dentro de la instancia se ejecutan con AWS Systems Manager, sin necesidad de SSH (AWS, s.f.-b). La instalación es correcta cuando los cuatro servicios permanentes están en ejecución, el portlet aparece como STARTED y Caddy informa que obtuvo el certificado (Figura 11).
+@CODE
+docker compose ps
+docker compose logs liferay | grep "STARTED pe.edu"
+docker compose exec n8n n8n list:workflow
+@END
+@FIG Figura 11|Verificación de los Servicios en la Instancia|i07-verificacion.png|Comandos enviados con AWS Systems Manager Run Command.
+@H2 Paso 8: Activar el Backup Automático
+@P El último paso programa la copia de seguridad diaria. El script instalar-backup.sh crea un temporizador del sistema que ejecuta backup.sh todos los días a las 03:00 (hora de Lima) y sube la copia a S3. Conviene ejecutar el primer backup a mano para comprobar que funciona (Figura 12).
+@CODE
+sudo bash deploy/aws/instalar-backup.sh
+sudo bash deploy/aws/backup.sh
+@END
+@FIG Figura 12|Programación y Primera Ejecución del Backup|c09-backup-terminal.png|La copia incluye la base de datos de Liferay, sus documentos, los datos de n8n y la configuración.
+@H1 Verificación Final
+@P Con la instalación terminada, la Tabla 3 sirve como lista de control. Si algún punto falla, la Tabla 4 indica la causa más común.
+@TABLE Tabla 3|Lista de Control de la Instalación
+Prueba | Resultado esperado
+Abrir https://32-201-178-204.sslip.io | Portal de turismo con candado HTTPS
+Abrir el chat y preguntar algo | Respuesta con la etiqueta Gemini
+Pulsar Reservar en un tour | Ventana con el total y el botón de Mercado Pago
+Pulsar Registrarse | Formulario de creación de cuenta de Liferay
+Abrir http://32.201.178.204:5678 desde la IP autorizada | Editor de n8n con cuatro flujos activos
+Revisar s3://…/backups/ | Carpeta con la fecha del último backup
+@NOTE Elaboración propia.
+@END
+@H1 Solución de Problemas
+@TABLE Tabla 4|Problemas Frecuentes y Soluciones
+Problema | Causa | Solución
+El portal no abre | La sesión del Learner Lab terminó y la instancia está apagada | Pulsar Start Lab y esperar 10 minutos
+El editor de n8n no abre | Cambió la IP de la PC del administrador | Actualizar la regla del puerto 5678 con la IP actual
+La AWS CLI responde InvalidClientTokenId | Vencieron las credenciales del laboratorio | Copiar de nuevo el bloque de AWS Details
+El chat responde con la etiqueta Respuesta rápida | Falta la clave de Gemini o es inválida | Revisar GEMINI_API_KEY en el .env (ver Manual de Configuración)
+El pago dice que la pasarela no está configurada | Falta el Access Token de Mercado Pago | Revisar MP_ACCESS_TOKEN en el .env
+Liferay muestra error 500 | El dominio no está entre los hosts válidos | Revisar la variable de hosts válidos en docker-compose.yml
+@NOTE Elaboración propia, a partir de los problemas que aparecieron durante el despliegue.
+@END
+@PB
+@H1 Referencias
+@REF Amazon Web Services. (s.f.-a). *AWS Academy*. Recuperado el 17 de diciembre de 2026, de https://aws.amazon.com/es/training/awsacademy/
+@REF Amazon Web Services. (s.f.-b). *AWS Systems Manager Run Command*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/systems-manager/latest/userguide/run-command.html
+@REF Amazon Web Services. (s.f.-c). *Direcciones IP elásticas*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html
+@REF Amazon Web Services. (s.f.-d). *¿Qué es Amazon EC2?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/concepts.html
+@REF Amazon Web Services. (s.f.-e). *¿Qué es Amazon S3?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html
+@REF Caddy. (s.f.). *Automatic HTTPS*. Recuperado el 17 de diciembre de 2026, de https://caddyserver.com/docs/automatic-https
+@REF Docker. (s.f.). *Docker Compose*. Recuperado el 17 de diciembre de 2026, de https://docs.docker.com/compose/
+@REF GitHub. (s.f.). *Clonar un repositorio*. Recuperado el 17 de diciembre de 2026, de https://docs.github.com/es/repositories/creating-and-managing-repositories/cloning-a-repository
+@REF Google. (s.f.). *Gemini API*. Google AI for Developers. Recuperado el 17 de diciembre de 2026, de https://ai.google.dev/gemini-api/docs
+@REF Liferay. (s.f.). *Liferay Learn*. Recuperado el 17 de diciembre de 2026, de https://learn.liferay.com/
+@REF Mercado Pago. (s.f.-a). *Checkout Pro: resumen*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/checkout-pro/overview
+@REF Mercado Pago. (s.f.-b). *Credenciales*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/your-integrations/credentials

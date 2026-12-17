@@ -95,22 +95,26 @@ box(440, 1010, 270, 70, 'cont', 'portlet-builder (Maven)', ['compila el .jar al 
 arrow([[575, 1010], [575, 892], [382, 892]], 'deploy .jar', 520, 900);
 
 el('rect', { x: 760, y: 840, width: 580, height: 145, rx: 12, fill: C.n8n[1], stroke: C.n8n[0], 'stroke-width': 2 });
-text(780, 864, 'n8n · asistente Qori (flujo activo)', { bold: true, size: 15, anchor: 'start', fill: C.n8n[0] });
-box(780, 885, 160, 80, 'n8n', 'Webhook', ['POST', '/webhook/puno-chat']);
-box(970, 885, 175, 80, 'n8n', 'Code', ['base de conocimiento', '21 intenciones']);
-box(1175, 885, 150, 80, 'n8n', 'Responder', ['JSON reply', '+ speech']);
-arrow([[940, 925], [968, 925]], '', 0, 0);
-arrow([[1145, 925], [1173, 925]], '', 0, 0);
+text(780, 864, 'n8n · 4 flujos activos (chat + pagos)', { bold: true, size: 15, anchor: 'start', fill: C.n8n[0] });
+box(775, 885, 125, 80, 'n8n', 'Webhook', ['chat o pago']);
+box(915, 885, 125, 80, 'n8n', 'Code', ['reglas +', 'contexto Puno']);
+box(1055, 885, 125, 80, 'n8n', 'Gemini', ['o Mercado', 'Pago (HTTP)']);
+box(1195, 885, 135, 80, 'n8n', 'Responder', ['JSON al', 'navegador']);
+arrow([[900, 925], [913, 925]], '', 0, 0);
+arrow([[1040, 925], [1053, 925]], '', 0, 0);
+arrow([[1180, 925], [1193, 925]], '', 0, 0);
 arrow([[780, 795], [780, 815], [860, 815], [860, 838]], '/webhook/*', 900, 812, { anchor: 'start' });
-box(960, 1020, 260, 60, 'cont', 'volumen n8n_data', ['flujo y ejecuciones guardados']);
-arrow([[1090, 985], [1090, 1018]], '', 0, 0);
+box(775, 1012, 265, 68, 'net', 'Google Gemini API', ['IA que redacta las respuestas']);
+box(1075, 1012, 265, 68, 's3', 'Mercado Pago API', ['Checkout Pro: cobro y estado']);
+arrow([[1100, 965], [1100, 990], [907, 990], [907, 1010]], '', 0, 0, { dash: true });
+arrow([[1135, 965], [1135, 990], [1207, 990], [1207, 1010]], '', 0, 0, { dash: true });
 arrow([[560, 760], [155, 760], [155, 652]], 'respuesta: página HTML o JSON del chat', 360, 752, { dash: true });
 
 el('rect', { x: 40, y: 1125, width: 1320, height: 112, rx: 10, fill: '#ffffff', stroke: '#b0bec5' });
-text(60, 1150, 'Recorrido de una consulta al chatbot', { bold: true, size: 15, anchor: 'start', fill: '#102a43' });
-text(60, 1176, '1) El visitante abre la página: Caddy la pide a Liferay y la devuelve con el chat.   2) Escribe o habla: el navegador convierte la voz en texto (Web Speech API).', { anchor: 'start', size: 13 });
-text(60, 1199, '3) El chat envía POST /webhook/puno-chat a Caddy, que lo pasa a n8n.   4) El nodo Code detecta la intención y el nodo Responder devuelve JSON {reply, speech}.', { anchor: 'start', size: 13 });
-text(60, 1222, '5) La página muestra la respuesta y la lee en voz alta. Cada consulta queda registrada en n8n → Executions.', { anchor: 'start', size: 13 });
+text(60, 1150, 'Recorrido de una consulta y de una compra', { bold: true, size: 15, anchor: 'start', fill: '#102a43' });
+text(60, 1176, 'Chat: el visitante escribe o habla → POST /webhook/puno-chat → n8n arma el contexto de Puno → Gemini redacta la respuesta → la página la muestra y la lee en voz alta.', { anchor: 'start', size: 13 });
+text(60, 1199, 'Compra: Reservar → POST /webhook/crear-pago → n8n valida el precio y crea el cobro en Mercado Pago → el cliente paga → vuelve al portal con "¡Reserva confirmada!".', { anchor: 'start', size: 13 });
+text(60, 1222, 'Cuentas: Ingresar y Registrarse usan los usuarios de Liferay. Cada consulta y cada pago quedan registrados en n8n → Executions.', { anchor: 'start', size: 13 });
 
 // ---------- 3. Administración ----------
 band(1270, 225, '3. Administración y mantenimiento');
@@ -121,6 +125,7 @@ box(680, 1315, 230, 80, 'user', 'AWS CLI', ['credenciales del lab']);
 box(1000, 1315, 340, 80, 'log', 'AWS Systems Manager', ['Run Command: ejecuta', 'docker compose en la EC2 sin SSH']);
 arrow([[910, 1355], [998, 1355]], 'send-command', 954, 1343);
 arrow([[155, 1395], [155, 1412], [795, 1412], [795, 1397]], 'aws ec2 / s3 / ssm', 470, 1416);
-box(40, 1430, 1300, 50, 'log', 'AWS CloudTrail: registra cada acción (RunInstances, CreateBucket, AllocateAddress, SendCommand…) en Historial de eventos', []);
+box(40, 1430, 640, 50, 's3', 'Backup diario 03:00 → Amazon S3 (base de datos, n8n, archivos)', []);
+box(700, 1430, 640, 50, 'log', 'AWS CloudTrail: registra cada acción en Historial de eventos', []);
 </script>
 </body></html>

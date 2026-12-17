@@ -110,3 +110,25 @@ Después de cambiarlas: `sudo docker compose up -d n8n`.
 1. Edita `n8n/catalogo-tours.json` (tours y precios), `n8n/chatbot-kb.js` (respuestas) o los `n8n/pagos-*.js`.
 2. Ejecuta `python n8n/build_workflows.py`: regenera `n8n/workflows/puno-chatbot.json` y copia el catálogo a la página.
 3. En el servidor: `sudo docker compose up -d --force-recreate n8n-import n8n` (y `docker compose run --rm portlet-builder` si cambió la página).
+
+## Registro de usuarios
+
+El portal tiene **Ingresar** y **Registrarse** (cuentas de Liferay, con CAPTCHA). Con la sesión iniciada, el menú saluda al usuario y la reserva se completa con su nombre y correo. Se activa con las variables `LIFERAY_COMPANY_PERIOD_SECURITY_PERIOD_STRANGERS*` y `LIFERAY_LOGIN_PERIOD_CREATE_PERIOD_ACCOUNT_PERIOD_ALLOW_PERIOD_CUSTOM_PERIOD_PASSWORD` de `docker-compose.yml`.
+
+## Backup
+
+| Script (dentro de la EC2) | Qué hace |
+|---|---|
+| `sudo bash deploy/aws/instalar-backup.sh` | Programa el backup diario (03:00, hora de Lima) con un temporizador de systemd |
+| `sudo bash deploy/aws/backup.sh` | Copia la base de datos de Liferay (`pg_dump`), sus documentos, los datos y flujos de n8n y la configuración, y los sube a `s3://<bucket>/backups/<fecha>/` (guarda 7 copias locales y 30 en S3) |
+| `sudo bash deploy/aws/restaurar.sh [fecha]` | Lista las copias o restaura una |
+
+## Manuales (APA 7)
+
+En la carpeta [`manuales/`](manuales/), en Word y PDF:
+
+- **Manual de Instalación**: GitHub → AWS CLI → S3 → EC2 → IP elástica → verificación → backup.
+- **Manual de Configuración**: `.env`, Liferay, registro, n8n, Gemini, Mercado Pago, catálogo, seguridad y backup.
+- **Manual de Uso**: tienda, cuentas, reserva y pago, asistente Qori por texto y voz, vista móvil y administración.
+
+Se generan con `python manuales/generar_manual.py manuales/contenido-<manual>.txt <Nombre>` y se pasan a PDF con `manuales/convertir-pdf.ps1`.

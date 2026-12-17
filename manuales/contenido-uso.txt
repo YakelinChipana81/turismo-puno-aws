@@ -1,0 +1,84 @@
+@TT Manual de Uso de la Tienda Virtual Turismo Puno
+@C Yakelin Larico
+@C Escuela Profesional de Ingeniería de Software, Universidad Nacional de Juliaca
+@C [Nombre y código del curso]
+@C [Nombre del docente]
+@C 17 de diciembre de 2026
+@PB
+@H1 Manual de Uso de la Tienda Virtual Turismo Puno
+@P Turismo Puno es una tienda virtual donde los visitantes conocen los destinos de Puno, reservan tours y los pagan en línea. También tiene a Qori, un guía virtual que responde preguntas sobre el viaje por escrito o por voz. Este manual explica cómo usar cada función, primero desde el punto de vista del turista y al final desde el del administrador.
+@P El portal funciona en computadoras, tablets y celulares, y no requiere instalar nada. Las capturas de este manual se tomaron del sistema real publicado en Amazon Web Services el 17 de diciembre de 2026.
+@H1 Acceso al Portal
+@P Para entrar basta con abrir un navegador y escribir la dirección https://32-201-178-204.sslip.io. El candado junto a la dirección indica que la conexión es segura. Se recomienda Google Chrome o Microsoft Edge, porque son los navegadores que permiten hablarle al asistente (MDN Web Docs, s.f.).
+@P La portada presenta Puno, una barra de reserva rápida y el botón del asistente en la esquina inferior derecha (Figura 1). El menú superior lleva a cada sección: Tours, Destinos, Candelaria, Itinerarios, Información y Preguntas.
+@FIG Figura 1|Portada de la Tienda Virtual|u01-portada.png|Arriba están el menú, los botones Ingresar y Registrarse y el botón Reservar tour.
+@H1 Explorar Tours y Destinos
+@P La sección Tours más populares muestra los seis tours que se pueden comprar, con su duración, lo que incluyen, la hora de salida y el precio por persona (Figura 2). Los precios están en soles.
+@FIG Figura 2|Catálogo de Tours con Precios|u02-tours.png|Cada tarjeta tiene el botón Reservar.
+@P En Destinos imperdibles, cada lugar lleva a Qori, que explica cómo llegar y qué ver (Figura 3). En Itinerarios sugeridos se elige un plan de 1, 2 o 3 días, y cada plan tiene un botón para reservar o para pedirle a Qori un itinerario a medida (Figura 4).
+@FIG Figura 3|Sección de Destinos|u03-destinos.png|Al tocar un destino, el asistente responde sobre ese lugar.
+@FIG Figura 4|Itinerarios Sugeridos|u04-itinerarios.png|Pestañas de 1, 2 y 3 días.
+@H1 Crear una Cuenta e Iniciar Sesión
+@P No hace falta una cuenta para comprar, pero con ella los datos de la reserva se completan solos. Para crear una cuenta:
+@N 1.	Pulsar Registrarse en el menú superior.
+@N 2.	Completar el nombre de usuario, el correo, el nombre, el apellido y la contraseña (dos veces).
+@N 3.	Escribir el código de verificación que aparece en la imagen y pulsar Guardar (Figura 5).
+@FIG Figura 5|Formulario para Crear una Cuenta|u09-registro.png|El código de verificación evita que programas automáticos creen cuentas.
+@P Para entrar con una cuenta ya creada se pulsa Ingresar, se escribe el correo y la contraseña y se pulsa Acceder (Figura 6). Con la sesión iniciada, el menú muestra las iniciales y el saludo "Hola, nombre", junto al botón Salir (Figura 7).
+@FIG Figura 6|Pantalla de Inicio de Sesión|u10-ingresar.png|También tiene los enlaces Crear cuenta y He olvidado mi contraseña.
+@FIG Figura 7|Portal con la Sesión Iniciada|u11-sesion-iniciada.png|El menú muestra las iniciales, el saludo y el botón Salir. Al reservar, el nombre y el correo se completan solos.
+@H1 Reservar y Pagar un Tour
+@P Las reservas se pagan con Mercado Pago, con tarjeta, Yape o efectivo, según lo que la persona elija en la pantalla de pago (Mercado Pago, s.f.). Los pasos son:
+@N 1.	Pulsar Reservar en el tour elegido, o usar la barra de reserva rápida de la portada.
+@N 2.	Elegir la fecha y el número de personas con los botones − y +. El total se calcula solo.
+@N 3.	Escribir el nombre y el correo, si no se inició sesión. El celular es opcional.
+@N 4.	Pulsar Pagar con Mercado Pago (Figura 8). El portal lleva a la página segura de Mercado Pago.
+@N 5.	Completar el pago. Al terminar, Mercado Pago devuelve a la persona al portal.
+@FIG Figura 8|Ventana de Reserva|u05-reserva.png|Tour de 2 días para 2 personas: el total es S/ 520.
+@P Al volver, el portal consulta el estado del pago y muestra una de tres pantallas: Reserva confirmada si el pago se aprobó, Pago en proceso si Mercado Pago todavía lo revisa, o El pago no se aprobó si fue rechazado. La confirmación incluye el número de reserva, que se presenta el día del tour (Figura 9).
+@FIG Figura 9|Pantalla de Reserva Confirmada|u12-confirmacion.png|Vista de la pantalla con datos de ejemplo. El número de reserva empieza con TP.
+@P El sistema funciona en modo de prueba: los pagos usan las credenciales de prueba de Mercado Pago y no se cobra dinero real. Para probarlo conviene abrir una ventana de incógnito, porque Mercado Pago rechaza el pago si el navegador tiene abierta una cuenta real, y usar la tarjeta de prueba que aparece en el panel de desarrolladores de Mercado Pago.
+@H1 Usar el Asistente Qori
+@H2 Por Escrito
+@P El botón amarillo de la esquina inferior derecha abre el chat. La bienvenida ofrece cuatro accesos directos: Tours y precios, Candelaria, Cómo llegar e Itinerario de 2 días (Figura 10). También se puede escribir cualquier pregunta y pulsar Enter.
+@FIG Figura 10|Bienvenida del Asistente Qori|u06-chat-bienvenida.png|Los botones del encabezado activan la voz, inician una conversación nueva o cierran el chat.
+@P Qori responde con ayuda de Gemini, la inteligencia artificial de Google, usando la información de Puno y los precios del catálogo (Google, s.f.). Por eso entiende preguntas abiertas, como un viaje con niños y el costo para tres personas (Figura 11). Cada respuesta indica abajo si la redactó Gemini o si fue una respuesta rápida del sistema de reglas.
+@FIG Figura 11|Respuesta del Asistente con Gemini|u07-chat-gemini.png|Qori recomienda tours y calcula el costo para 3 personas.
+@P Cuando la pregunta tiene que ver con un tour, debajo de la respuesta aparecen tarjetas con el precio y el botón Reservar, que abre directamente la ventana de reserva de ese tour (Figura 12).
+@FIG Figura 12|Tarjetas de Tours dentro del Chat|u08-chat-tarjetas.png|Las sugerencias de abajo permiten seguir la conversación con un toque.
+@H2 Por Voz
+@N 1.	Abrir el chat en Chrome o Edge y pulsar el botón del micrófono.
+@N 2.	La primera vez, permitir el uso del micrófono cuando el navegador lo pida.
+@N 3.	Hablar cuando aparezca el aviso "Te escucho… habla ahora". Al terminar, la pregunta se envía sola.
+@N 4.	Qori muestra la respuesta y la lee en voz alta. El botón del parlante, en el encabezado, activa o silencia la lectura.
+@P En Firefox el micrófono no está disponible, porque ese navegador no ofrece reconocimiento de voz; allí el chat funciona solo por escrito.
+@H1 Uso desde el Celular
+@P El diseño se adapta al ancho de la pantalla. En el celular, el menú se abre con el botón de tres líneas, las tarjetas de tours aparecen una debajo de otra y el chat ocupa toda la pantalla (Figuras 13 a 15).
+@FIG Figura 13|Portada en un Celular|u13-movil-portada.png|Vista con un ancho de 390 píxeles.
+@FIG Figura 14|Tours en un Celular|u14-movil-tours.png|Las tarjetas se muestran en una sola columna.
+@FIG Figura 15|Asistente Qori en un Celular|u15-movil-chat.png|El chat ocupa la pantalla completa.
+@H1 Uso para el Administrador
+@P El administrador revisa las reservas y el funcionamiento del sistema desde tres lugares, resumidos en la Tabla 1. Los detalles de cada herramienta están en el Manual de Configuración.
+@TABLE Tabla 1|Dónde Revisar Cada Cosa
+Qué revisar | Dónde
+Pagos recibidos | Panel de Mercado Pago, sección Inicio, pestaña Pagos de prueba
+Preguntas al asistente y pagos procesados | Editor de n8n, pestaña Executions de cada flujo
+Usuarios registrados | Liferay, Panel de control, Usuarios y organizaciones
+Copias de seguridad | Amazon S3, bucket puno-turismo-125389507342, carpeta backups
+@NOTE Elaboración propia.
+@END
+@H1 Preguntas Frecuentes
+@TABLE Tabla 2|Preguntas Frecuentes de los Usuarios
+Pregunta | Respuesta
+¿Necesito una cuenta para reservar? | No. La cuenta solo sirve para que los datos se completen solos.
+¿Qué medios de pago se aceptan? | Los que ofrece Mercado Pago en Perú: tarjetas, Yape y efectivo.
+¿El portal ve los datos de mi tarjeta? | No. El pago se hace en la página de Mercado Pago; el portal solo recibe la confirmación.
+¿Por qué no funciona el micrófono? | Se necesita Chrome o Edge y dar permiso al micrófono.
+¿Qué hago si el portal no carga? | El servidor se apaga cuando termina la sesión del laboratorio de AWS; hay que esperar a que se encienda de nuevo.
+@NOTE Elaboración propia.
+@END
+@PB
+@H1 Referencias
+@REF Google. (s.f.). *Gemini API*. Google AI for Developers. Recuperado el 17 de diciembre de 2026, de https://ai.google.dev/gemini-api/docs
+@REF MDN Web Docs. (s.f.). *API Web de Voz*. Mozilla. Recuperado el 17 de diciembre de 2026, de https://developer.mozilla.org/es/docs/Web/API/Web_Speech_API
+@REF Mercado Pago. (s.f.). *Checkout Pro: resumen*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/checkout-pro/overview

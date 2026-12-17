@@ -1,0 +1,16 @@
+@REF Amazon Web Services. (s.f.-a). *AWS Academy*. Recuperado el 17 de diciembre de 2026, de https://aws.amazon.com/es/training/awsacademy/
+@REF Amazon Web Services. (s.f.-b). *AWS Systems Manager Run Command*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/systems-manager/latest/userguide/run-command.html
+@REF Amazon Web Services. (s.f.-c). *Direcciones IP elásticas*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html
+@REF Amazon Web Services. (s.f.-d). *¿Qué es Amazon EC2?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/concepts.html
+@REF Amazon Web Services. (s.f.-e). *¿Qué es Amazon S3?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html
+@REF Caddy. (s.f.). *Automatic HTTPS*. Recuperado el 17 de diciembre de 2026, de https://caddyserver.com/docs/automatic-https
+@REF Docker. (s.f.). *Docker Compose*. Recuperado el 17 de diciembre de 2026, de https://docs.docker.com/compose/
+@REF GitHub. (s.f.). *Clonar un repositorio*. Recuperado el 17 de diciembre de 2026, de https://docs.github.com/es/repositories/creating-and-managing-repositories/cloning-a-repository
+@REF Google. (s.f.). *Gemini API*. Google AI for Developers. Recuperado el 17 de diciembre de 2026, de https://ai.google.dev/gemini-api/docs
+@REF Liferay. (s.f.). *Liferay Learn*. Recuperado el 17 de diciembre de 2026, de https://learn.liferay.com/
+@REF Mercado Pago. (s.f.-a). *Checkout Pro: resumen*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/checkout-pro/overview
+@REF Mercado Pago. (s.f.-b). *Credenciales*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/your-integrations/credentials
+@REF MDN Web Docs. (s.f.). *API Web de Voz*. Mozilla. Recuperado el 17 de diciembre de 2026, de https://developer.mozilla.org/es/docs/Web/API/Web_Speech_API
+@REF n8n. (s.f.-a). *Use environment variables*. Recuperado el 17 de diciembre de 2026, de https://docs.n8n.io/hosting/configuration/environment-variables/
+@REF n8n. (s.f.-b). *Webhook*. Recuperado el 17 de diciembre de 2026, de https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/
+@REF PostgreSQL Global Development Group. (s.f.). *pg_dump*. Recuperado el 17 de diciembre de 2026, de https://www.postgresql.org/docs/current/app-pgdump.html

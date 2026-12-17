@@ -1,0 +1,127 @@
+@TT Manual de Configuración del Portal Turístico de Puno en Amazon Web Services
+@C Yakelin Larico
+@C Escuela Profesional de Ingeniería de Software, Universidad Nacional de Juliaca
+@C [Nombre y código del curso]
+@C [Nombre del docente]
+@C 17 de diciembre de 2026
+@PB
+@H1 Manual de Configuración del Portal Turístico de Puno en Amazon Web Services
+@P Una vez instalado el sistema, quedan por ajustar varias piezas: las claves de Gemini y de Mercado Pago, el registro de usuarios en Liferay, los flujos de n8n, el catálogo de tours, la seguridad y las copias de seguridad. Este manual explica dónde está cada ajuste y cómo cambiarlo sin romper lo demás.
+@P Se supone que el sistema ya fue instalado siguiendo el Manual de Instalación. Todos los comandos que empiezan con docker compose se ejecutan dentro de la instancia EC2, en la carpeta /home/ec2-user/puno-turismo, usando AWS Systems Manager.
+@H1 Archivo de Variables (.env)
+@P La configuración que cambia de un servidor a otro, como el dominio y las claves, no está escrita en el código: vive en el archivo .env del servidor. Docker Compose lee ese archivo y entrega cada valor al contenedor que lo necesita (Docker, s.f.). La Tabla 1 describe las variables.
+@TABLE Tabla 1|Variables del Archivo .env
+Variable | Ejemplo | Para qué sirve
+SITE_ADDRESS | 32-201-178-204.sslip.io | Dominio con el que Caddy pide el certificado HTTPS
+PUBLIC_URL | https://32-201-178-204.sslip.io | Dirección pública; Mercado Pago devuelve al cliente aquí
+POSTGRES_PASSWORD | (generada al azar) | Contraseña de la base de datos de Liferay
+N8N_ENCRYPTION_KEY | (generada al azar) | Clave con la que n8n cifra sus datos
+GEMINI_API_KEY | (clave de Google AI Studio) | Permite al asistente usar Gemini
+GEMINI_MODEL | gemini-3.5-flash-lite | Modelo de Gemini que se usa
+MP_ACCESS_TOKEN | APP_USR-… (de prueba) | Permite a n8n crear y consultar pagos en Mercado Pago
+@NOTE Las claves solo existen en el servidor. El repositorio de GitHub incluye .env.example con los nombres de las variables, pero sin valores.
+@END
+@P Después de cambiar una variable se reinicia el contenedor que la usa, por ejemplo docker compose up -d n8n. El editor de n8n no muestra el valor de las claves: en su lugar aparece el mensaje "not accessible via UI", una protección que evita que se filtren desde la pantalla (n8n, s.f.-a).
+@H1 Configuración de Liferay
+@H2 Cuenta de Administrador
+@P El administrador del portal es test@liferay.com. Liferay obliga a cambiar la contraseña inicial en el primer ingreso; para la evaluación se dejó la contraseña admin, que debe cambiarse después desde Mi cuenta, opción Contraseña.
+@H2 Página del Portal y Widget Turismo Puno
+@P La tienda es un portlet Java instalado como módulo de Liferay. En Generador del sitio, opción Páginas del sitio web, está la página Turismo Puno, de tipo widget y en primer lugar, para que sea la portada (Figura 1). Si hubiera que volver a colocar el widget, se pulsa el botón Añadir (+), se busca "Turismo" en la pestaña Widgets y se arrastra a la página (Figura 2) (Liferay, s.f.).
+@FIG Figura 1|Páginas del Sitio Web en el Generador del Sitio|c11-liferay-paginas.png|Turismo Puno es una página de widget y ocupa el primer lugar.
+@FIG Figura 2|Panel Añadir con el Widget Turismo Puno|c12-liferay-widget.png|El widget aparece en la categoría Ejemplo.
+@H2 Registro de Usuarios
+@P Los visitantes pueden crear su propia cuenta desde el botón Registrarse del portal. El registro se activó con tres variables de Liferay en docker-compose.yml: COMPANY_SECURITY_STRANGERS permite que los visitantes creen cuentas, STRANGERS_VERIFY en false evita exigir la verificación por correo (el servidor no tiene correo configurado) y LOGIN_CREATE_ACCOUNT_ALLOW_CUSTOM_PASSWORD permite que cada persona elija su contraseña.
+@P El formulario de registro incluye un código de verificación (CAPTCHA) que impide que programas automáticos creen cuentas falsas (Figura 3). Las cuentas creadas aparecen en Panel de control, opción Usuarios y organizaciones, donde el administrador puede desactivarlas o cambiar sus permisos.
+@FIG Figura 3|Formulario de Registro de Liferay|u09-registro.png|El código de verificación del final del formulario protege el registro contra bots.
+@H1 Configuración de n8n
+@H2 Acceso al Editor
+@P El editor de n8n está en http://32.201.178.204:5678 y solo acepta conexiones desde la IP del administrador, por la regla del puerto 5678 del grupo de seguridad. La primera vez pide crear la cuenta de propietario; después muestra el formulario de acceso.
+@H2 Flujos de Trabajo
+@P El servicio n8n-import carga y activa los cuatro flujos cada vez que n8n arranca, así que no se crean a mano (Figura 4). La Tabla 2 indica qué hace cada uno y en qué dirección recibe las peticiones (n8n, s.f.-b).
+@FIG Figura 4|Flujos de Trabajo Activos en n8n|c01-n8n-flujos.png|Los cuatro flujos tienen el interruptor Active encendido.
+@TABLE Tabla 2|Flujos de n8n y sus Webhooks
+Flujo | Webhook | Función
+Asistente Turismo Puno (chat + voz + Gemini) | POST /webhook/puno-chat | Responde las preguntas del chat
+Pagos: crear pago con Mercado Pago | POST /webhook/crear-pago | Valida la reserva y crea el cobro
+Pagos: consultar estado | GET /webhook/estado-pago | Confirma el pago cuando el cliente vuelve al portal
+Pagos: notificación de Mercado Pago | POST /webhook/mp-notificacion | Recibe el aviso de pago y lo registra
+@NOTE Las rutas /webhook/* llegan a n8n a través de Caddy, con HTTPS.
+@END
+@H2 Asistente con Gemini
+@P El flujo del asistente tiene cinco nodos (Figura 5). El nodo Base de conocimiento Puno detecta la intención de la pregunta, elige las tarjetas de tours que se mostrarán y arma la consulta para Gemini con toda la información de Puno como contexto. El nodo Gemini envía esa consulta a la API de Google (Google, s.f.) y el nodo Combinar respuesta usa el texto de Gemini; si Gemini falla o no hay clave, usa la respuesta de reglas, de modo que el chat nunca queda sin responder.
+@FIG Figura 5|Flujo del Asistente con el Nodo Gemini|c02-n8n-flujo-chat.png|Webhook Chat, Base de conocimiento Puno, Gemini, Combinar respuesta y Responder.
+@P Para obtener la clave se entra a Google AI Studio (aistudio.google.com/apikey), se pulsa Create API key y se copia el valor en la variable GEMINI_API_KEY. El nodo Gemini toma la clave y el modelo de las variables de entorno (Figura 6). Para cambiar de modelo basta con modificar GEMINI_MODEL; durante la instalación se comprobó que gemini-2.5-flash ya no está disponible para cuentas nuevas y se eligió gemini-3.5-flash-lite, que respondió en unos dos segundos.
+@FIG Figura 6|Configuración del Nodo Gemini|c03-n8n-nodo-gemini.png|La URL y la cabecera x-goog-api-key se leen de las variables GEMINI_MODEL y GEMINI_API_KEY.
+@H2 Pasarela de Pagos Mercado Pago
+@P Los pagos usan Mercado Pago Checkout Pro: el portal crea una orden de pago y el cliente paga en la página segura de Mercado Pago (Mercado Pago, s.f.-a). Para configurarla se siguen estos pasos:
+@N 1.	Entrar a mercadopago.com.pe/developers/panel/app y pulsar Crear aplicación.
+@N 2.	Nombre: Turismo Puno. Tipo de solución: Pagos online. Producto: Checkout Pro.
+@N 3.	En la aplicación, con el selector en Prueba, pulsar Activar credenciales (Figura 7).
+@N 4.	En Credenciales, copiar el Access Token de prueba (empieza con APP_USR-) y guardarlo en la variable MP_ACCESS_TOKEN (Mercado Pago, s.f.-b).
+@FIG Figura 7|Aplicación Turismo Puno en el Panel de Mercado Pago|c10-mercadopago-panel.png|El recuadro Credenciales, con la pestaña Prueba, tiene el botón Activar credenciales.
+@P El flujo de pagos valida la reserva antes de cobrar (Figura 8). El precio se toma del catálogo del servidor y no del navegador, de modo que nadie puede pagar menos cambiando la página. Si la reserva es válida, el nodo Mercado Pago: crear preferencia envía la orden con la cabecera Authorization, que lee el token de la variable de entorno (Figura 9).
+@FIG Figura 8|Flujo de Pagos con Validación|c04-n8n-flujo-pagos.png|El nodo ¿Reserva válida? separa las reservas correctas de las que tienen errores.
+@FIG Figura 9|Configuración del Nodo Mercado Pago|c05-n8n-nodo-mp.png|Petición POST a api.mercadopago.com/checkout/preferences.
+@H2 Catálogo de Tours y Precios
+@P Los tours y sus precios están en un solo archivo, n8n/catalogo-tours.json. El script build_workflows.py copia ese catálogo al chat, a la validación de pagos y a la página, para que el precio sea el mismo en todas partes. Para cambiar un precio o agregar un tour:
+@CODE
+# 1. Editar n8n/catalogo-tours.json en la PC
+python n8n/build_workflows.py
+# 2. Subir el proyecto a S3 y, en la instancia:
+docker compose up -d --force-recreate n8n-import n8n
+docker compose run --rm -T portlet-builder < /dev/null
+@END
+@H2 Historial de Ejecuciones
+@P Cada pregunta al asistente y cada pago quedan registrados en la pestaña Executions de su flujo, con los datos de entrada, la respuesta y el tiempo que tomó (Figura 10). Es la forma más rápida de revisar qué respondió Gemini o por qué falló un pago.
+@FIG Figura 10|Historial de Ejecuciones del Asistente|c06-n8n-ejecuciones.png|Cada fila es una consulta; al abrirla se ven los datos de cada nodo.
+@H1 Seguridad
+@P La seguridad se configura en tres capas. La Tabla 3 resume cada una.
+@TABLE Tabla 3|Medidas de Seguridad Configuradas
+Capa | Medida
+Red (grupo de seguridad) | Solo están abiertos los puertos 80 y 443 al público; el 5678 (n8n) solo para la IP del administrador
+Transporte | HTTPS con certificado de Let's Encrypt, renovado por Caddy (Caddy, s.f.)
+Claves | Solo en el .env del servidor; no están en el código ni en GitHub; n8n no las muestra en pantalla
+Pagos | El precio se valida en el servidor; los datos de la tarjeta solo los ve Mercado Pago
+Usuarios | Registro con CAPTCHA; contraseñas guardadas por Liferay
+@NOTE Elaboración propia.
+@END
+@H1 Copias de Seguridad (Backup)
+@H2 Qué se Respalda
+@P El script deploy/aws/backup.sh guarda en cada copia lo necesario para recuperar el sistema completo. La base de datos se exporta con pg_dump, la herramienta oficial de PostgreSQL para copias consistentes aunque la base esté en uso (PostgreSQL Global Development Group, s.f.). La Tabla 4 detalla los archivos.
+@TABLE Tabla 4|Contenido de Cada Copia de Seguridad
+Archivo | Contenido
+lportal.dump | Base de datos de Liferay: páginas, usuarios registrados y configuración
+liferay-documentos.tgz | Archivos subidos a Liferay
+n8n-datos.tgz | Datos de n8n: flujos, cuenta y ejecuciones
+n8n-flujos.json | Flujos exportados en un formato legible
+env.txt y docker-compose.yml | Configuración del servidor
+@NOTE El bucket de S3 es privado; por eso puede guardar también el archivo de configuración.
+@END
+@H2 Programación y Ubicación
+@P Un temporizador del sistema ejecuta el backup todos los días a las 03:00, hora de Lima. Si la instancia estaba apagada a esa hora, el backup corre apenas se encienda. Se guardan las últimas 7 copias en la instancia y las últimas 30 en Amazon S3 (Amazon Web Services [AWS], s.f.), dentro de la carpeta backups/ (Figuras 11 a 13).
+@FIG Figura 11|Instalación y Ejecución del Backup|c09-backup-terminal.png|instalar-backup.sh programa el temporizador; backup.sh hace la copia.
+@FIG Figura 12|Carpeta de Backups en Amazon S3|c07-s3-backups.png|Cada copia se guarda en una carpeta con su fecha y hora.
+@FIG Figura 13|Contenido de una Copia de Seguridad en S3|c08-s3-backup-contenido.png|Base de datos, documentos, datos de n8n y configuración.
+@H2 Restauración
+@P Para recuperar el sistema se usa restaurar.sh. Sin parámetros lista las copias disponibles; con una fecha descarga esa copia, pide confirmación y reemplaza los datos actuales de Liferay y de n8n:
+@CODE
+sudo bash deploy/aws/restaurar.sh
+sudo bash deploy/aws/restaurar.sh 2026-12-17_1731
+@END
+@H1 Al Reiniciar el Learner Lab
+@N 1.	Pulsar Start Lab. La instancia se enciende y Docker levanta todos los servicios solo; los datos siguen en sus volúmenes.
+@N 2.	Copiar las credenciales nuevas de AWS Details al archivo credentials, porque las anteriores vencen.
+@N 3.	Si cambió la IP de la PC del administrador, actualizar la regla del puerto 5678 en el grupo de seguridad.
+@N 4.	No usar la opción Reset del Learner Lab, porque elimina todos los recursos, incluidas las copias de S3.
+@PB
+@H1 Referencias
+@REF Amazon Web Services. (s.f.). *¿Qué es Amazon S3?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html
+@REF Caddy. (s.f.). *Automatic HTTPS*. Recuperado el 17 de diciembre de 2026, de https://caddyserver.com/docs/automatic-https
+@REF Docker. (s.f.). *Docker Compose*. Recuperado el 17 de diciembre de 2026, de https://docs.docker.com/compose/
+@REF Google. (s.f.). *Gemini API*. Google AI for Developers. Recuperado el 17 de diciembre de 2026, de https://ai.google.dev/gemini-api/docs
+@REF Liferay. (s.f.). *Liferay Learn*. Recuperado el 17 de diciembre de 2026, de https://learn.liferay.com/
+@REF Mercado Pago. (s.f.-a). *Checkout Pro: resumen*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/checkout-pro/overview
+@REF Mercado Pago. (s.f.-b). *Credenciales*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/your-integrations/credentials
+@REF n8n. (s.f.-a). *Use environment variables*. Recuperado el 17 de diciembre de 2026, de https://docs.n8n.io/hosting/configuration/environment-variables/
+@REF n8n. (s.f.-b). *Webhook*. Recuperado el 17 de diciembre de 2026, de https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/
+@REF PostgreSQL Global Development Group. (s.f.). *pg_dump*. Recuperado el 17 de diciembre de 2026, de https://www.postgresql.org/docs/current/app-pgdump.html
