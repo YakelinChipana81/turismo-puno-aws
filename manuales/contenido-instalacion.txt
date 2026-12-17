@@ -1,16 +1,9 @@
-@TT Manual de Instalación del Portal Turístico de Puno en Amazon Web Services
-@C Yakelin Larico
-@C Escuela Profesional de Ingeniería de Software, Universidad Nacional de Juliaca
-@C [Nombre y código del curso]
-@C [Nombre del docente]
-@C 17 de diciembre de 2026
-@PB
 @H1 Manual de Instalación del Portal Turístico de Puno en Amazon Web Services
 @P Este manual explica, paso a paso, cómo instalar desde cero la tienda virtual de turismo de Puno en Amazon Web Services (AWS). Al terminar, el portal queda publicado en internet con HTTPS, con su catálogo de tours, el pago en línea con Mercado Pago, el registro de usuarios y el asistente Qori, que responde por texto y por voz con ayuda de Gemini.
-@P Está dirigido a quien tenga que desplegar el sistema por primera vez o volver a montarlo en otra cuenta. No hace falta experiencia previa con Liferay ni con n8n, pero sí saber abrir una terminal y copiar comandos. La configuración de cada servicio una vez instalado se detalla en el Manual de Configuración, y la forma de usar el portal, en el Manual de Uso.
+@P Está dirigido a quien tenga que desplegar el sistema por primera vez o volver a montarlo en otra cuenta. No hace falta experiencia previa con Liferay ni con n8n, pero sí saber abrir una terminal y copiar comandos. Cada paso indica qué se debe pulsar o escribir y qué debe aparecer en pantalla para saber que salió bien. La configuración de cada servicio una vez instalado se detalla en el Manual de Configuración, y la forma de usar el portal, en el Manual de Uso.
 @H1 Descripción General del Sistema
 @P El sistema completo corre en una sola instancia de Amazon EC2, un servidor virtual que se alquila por horas (Amazon Web Services [AWS], s.f.-d). Dentro de ella, Docker Compose levanta seis contenedores que trabajan juntos (Docker, s.f.). Caddy recibe todo el tráfico por HTTPS y lo reparte: las páginas van a Liferay y las consultas del chat y de los pagos van a n8n (Caddy, s.f.). La Figura 1 muestra cómo se enlazan todas las piezas.
-@FIG Figura 1|Flujograma del Sistema Turismo Puno en AWS|a00-flujograma.png|Elaboración propia. La parte 1 se ejecuta una sola vez (instalación); la parte 2 ocurre cada vez que alguien visita el portal.
+@FIG Figura 1|Flujograma del Sistema Turismo Puno en AWS|a00-flujograma.png|Elaboración propia. La parte 1 se ejecuta una sola vez (instalación); la parte 2 ocurre cada vez que alguien visita el portal; la parte 3 corresponde a la administración.
 @P La Tabla 1 resume los componentes que se instalan y la función de cada uno.
 @TABLE Tabla 1|Componentes del Sistema
 Componente | Versión | Función
@@ -25,100 +18,166 @@ Amazon S3 | — | Código del proyecto y copias de seguridad (AWS, s.f.-e)
 @NOTE Las versiones están fijadas en el archivo docker-compose.yml.
 @END
 @H1 Requisitos
-@P Antes de empezar conviene tener todo lo de la Tabla 2. La instalación completa toma unos 30 minutos, de los cuales Liferay ocupa entre 5 y 10 en su primer arranque.
+@P Antes de empezar conviene tener todo lo de la Tabla 2. La instalación completa toma unos 40 minutos, de los cuales Liferay ocupa entre 5 y 10 en su primer arranque.
 @TABLE Tabla 2|Requisitos para la Instalación
-Requisito | Para qué se usa
-Cuenta de AWS Academy con acceso al Learner Lab | Crear la instancia EC2 y el bucket S3 (AWS, s.f.-a)
-PC con Windows 10 u 11 y Git para Windows | Descargar el código y ejecutar los scripts .sh con Git Bash
-AWS CLI versión 2 | Crear los recursos de AWS desde la terminal
-Java 17 o superior (opcional) | Compilar el portlet en la PC antes de subirlo
-Clave de la API de Gemini | Activar las respuestas con inteligencia artificial
-Access Token de prueba de Mercado Pago | Activar los pagos en línea (Mercado Pago, s.f.-b)
-Navegador Chrome o Edge | Probar el portal y el asistente de voz
+Requisito | Para qué se usa | Dónde se obtiene
+Cuenta de AWS Academy con acceso al Learner Lab | Crear la instancia EC2 y el bucket S3 | Invitación del docente al curso (AWS, s.f.-a)
+PC con Windows 10 u 11 | Ejecutar los comandos de instalación | —
+Git para Windows (incluye Git Bash) | Descargar el código y ejecutar los scripts .sh | git-scm.com
+Python 3 | Regenerar los flujos de n8n | python.org
+AWS CLI versión 2 | Crear los recursos de AWS desde la terminal | Paso 2 de este manual
+Java 17 o superior (opcional) | Compilar el portlet en la PC | adoptium.net
+Clave de la API de Gemini | Activar las respuestas con inteligencia artificial | aistudio.google.com
+Access Token de prueba de Mercado Pago | Activar los pagos en línea | Panel de desarrolladores (Mercado Pago, s.f.-b)
+Navegador Chrome o Edge | Probar el portal y el asistente de voz | —
 @NOTE Docker no se instala en la PC: solo corre dentro de la instancia EC2.
 @END
 @H1 Procedimiento de Instalación
 @H2 Paso 1: Descargar el Código desde GitHub
-@P Todo el código del proyecto está publicado en el repositorio github.com/YakelinChipana81/turismo-puno-aws. Para descargarlo se usa el comando git clone (GitHub, s.f.):
+@P Todo el código del proyecto está publicado en el repositorio github.com/YakelinChipana81/turismo-puno-aws. Para descargarlo se usa el comando git clone (GitHub, s.f.).
+@N 1.	Abrir el menú Inicio de Windows, escribir Git Bash y abrir el programa. Aparece una ventana de terminal negra.
+@N 2.	Ir a la carpeta donde se guardará el proyecto, por ejemplo con cd /c/Proyectos.
+@N 3.	Escribir los siguientes comandos y pulsar Enter después de cada uno:
 @CODE
 git clone https://github.com/YakelinChipana81/turismo-puno-aws.git
 cd turismo-puno-aws
+ls
 @END
-@P La carpeta descargada contiene el portlet Java (liferay-portlet), los flujos y el catálogo de n8n (n8n), los scripts de AWS (deploy/aws) y el archivo docker-compose.yml (Figura 2).
-@FIG Figura 2|Descarga del Proyecto desde GitHub|i01-git-clone.png|Comandos ejecutados en Git Bash.
+@N 4.	Comprobar que la lista muestra las carpetas deploy, liferay-portlet, manuales y n8n y los archivos docker-compose.yml y README.md (Figura 2).
+@FIG Figura 2|Descarga del Proyecto desde GitHub|i01-git-clone.png|Si aparece "Updating files: 100%" y la lista de carpetas, la descarga fue correcta.
+@P La Tabla 3 describe qué contiene cada carpeta del proyecto.
+@TABLE Tabla 3|Contenido de las Carpetas del Proyecto
+Carpeta o archivo | Contenido
+liferay-portlet/ | Portlet Java: la página de la tienda, el chat y la lógica de reserva
+n8n/catalogo-tours.json | Tours y precios (fuente única para el chat, los pagos y la página)
+n8n/*.js y build_workflows.py | Código de los nodos de n8n y el generador de los cuatro flujos
+deploy/aws/ | Scripts de AWS: creación de la instancia, instalación y backup
+docker-compose.yml y Caddyfile | Definición de los seis servicios y del proxy HTTPS
+manuales/ | Estos manuales, sus capturas y el generador de Word
+@NOTE Elaboración propia.
+@END
 @H2 Paso 2: Iniciar el Learner Lab y Configurar la AWS CLI
-@N 1.	En el curso de AWS Academy, abrir Launch AWS Academy Learner Lab y pulsar Start Lab. Esperar a que el indicador junto a AWS se ponga verde.
-@N 2.	Pulsar AWS Details y, junto a AWS CLI, elegir Show. Copiar el bloque que empieza con [default].
-@N 3.	Instalar la AWS CLI con winget install --id Amazon.AWSCLI -e y pegar el bloque copiado en el archivo %USERPROFILE%\.aws\credentials.
-@N 4.	Crear el archivo %USERPROFILE%\.aws\config con la región us-east-1 y comprobar la conexión con aws sts get-caller-identity (Figura 3).
-@FIG Figura 3|Instalación y Verificación de la AWS CLI|i02-aws-cli.png|Las claves aparecen enmascaradas. Las credenciales del Learner Lab vencen al terminar cada sesión.
+@P La AWS CLI permite crear la infraestructura con comandos en lugar de hacerlo pantalla por pantalla en la consola, lo que reduce errores y deja un registro de lo que se hizo.
+@N 1.	Entrar al curso en AWS Academy, abrir la sección Módulos y pulsar Launch AWS Academy Learner Lab.
+@N 2.	Pulsar Start Lab y esperar a que el círculo junto a la palabra AWS cambie de rojo a verde. Tarda entre 1 y 3 minutos. Cada sesión dura 4 horas.
+@N 3.	Pulsar AWS Details. En el panel que se abre, junto a AWS CLI, pulsar Show y copiar el bloque completo que empieza con [default] y tiene tres líneas: aws_access_key_id, aws_secret_access_key y aws_session_token.
+@N 4.	En PowerShell, instalar la herramienta con winget install --id Amazon.AWSCLI -e y aceptar si Windows pide permiso.
+@N 5.	En el Explorador de archivos, escribir %USERPROFILE% en la barra de dirección, crear la carpeta .aws y, dentro, el archivo credentials (sin extensión). Pegar en él el bloque copiado y guardar.
+@N 6.	En la misma carpeta, crear el archivo config con este contenido:
+@CODE
+[default]
+region=us-east-1
+output=json
+@END
+@N 7.	En Git Bash, comprobar la conexión con aws sts get-caller-identity. Si responde con el número de cuenta y el rol voclabs, la configuración es correcta (Figura 3).
+@FIG Figura 3|Instalación y Verificación de la AWS CLI|i02-aws-cli.png|Las claves aparecen enmascaradas. Si aparece InvalidClientTokenId, las credenciales vencieron y hay que copiarlas de nuevo.
 @H2 Paso 3: Compilar el Portlet (Opcional)
-@P El servidor compila el portlet por su cuenta al arrancar, pero compilarlo antes en la PC permite detectar errores sin esperar a AWS. Desde la carpeta liferay-portlet se ejecuta ./mvnw.cmd clean package; el resultado correcto termina con BUILD SUCCESS (Figura 4).
-@FIG Figura 4|Compilación del Portlet con Maven|i08-compilacion.png|El archivo generado es target/pe.edu.unaj.turismo.puno.portlet-1.0.0.jar.
+@P El servidor compila el portlet por su cuenta al arrancar, pero compilarlo antes en la PC permite detectar errores sin esperar a AWS.
+@N 1.	En Git Bash, entrar a la carpeta del portlet con cd liferay-portlet.
+@N 2.	Ejecutar ./mvnw.cmd clean package. La primera vez descarga Maven y las dependencias, por lo que tarda unos minutos.
+@N 3.	Comprobar que la salida termina con BUILD SUCCESS y que se creó el archivo target/pe.edu.unaj.turismo.puno.portlet-1.0.0.jar (Figura 4).
+@N 4.	Volver a la carpeta del proyecto con cd ..
+@FIG Figura 4|Compilación del Portlet con Maven|i08-compilacion.png|BUILD SUCCESS indica que el código Java no tiene errores.
 @H2 Paso 4: Subir el Código a Amazon S3
-@P La instancia descarga el proyecto desde un bucket de S3 al arrancar. Primero se regeneran los flujos de n8n a partir del catálogo de tours y luego se sube el paquete:
+@P La instancia descarga el proyecto desde un bucket de S3 al arrancar, así que primero hay que dejarlo ahí. El nombre del bucket debe ser único en todo AWS; por eso incluye el número de cuenta.
+@N 1.	Regenerar los cuatro flujos de n8n a partir del catálogo de tours con python n8n/build_workflows.py. Debe aparecer "Generado: … (4 flujos)".
+@N 2.	Crear el bucket, empaquetar el proyecto y subirlo con los comandos siguientes:
 @CODE
-python n8n/build_workflows.py
 aws s3 mb s3://puno-turismo-125389507342
-tar -czf ../puno-turismo.tgz --exclude=./liferay-portlet/target .
+tar -czf ../puno-turismo.tgz --exclude=./liferay-portlet/target --exclude=./.env .
 aws s3 cp ../puno-turismo.tgz s3://puno-turismo-125389507342/puno-turismo.tgz
+aws s3 ls s3://puno-turismo-125389507342/
 @END
-@P El nombre del bucket debe ser único en todo AWS; por eso incluye el número de cuenta (Figura 5).
-@FIG Figura 5|Creación del Bucket y Subida del Proyecto|i03-subida-s3.png|Comandos ejecutados con la AWS CLI.
+@N 3.	Comprobar que el último comando lista el archivo puno-turismo.tgz (Figura 5).
+@FIG Figura 5|Creación del Bucket y Subida del Proyecto|i03-subida-s3.png|El paquete pesa unos 60 KB porque no incluye compilados ni las claves.
 @H2 Paso 5: Crear la Instancia EC2
-@P El script deploy/aws/learner-lab.sh crea el grupo de seguridad y lanza una instancia t3.large con Amazon Linux 2023, 30 GB de disco, la llave vockey y el rol LabRole. Al arrancar, la instancia instala Docker, descarga el código de S3 y ejecuta instalar.sh, que crea el archivo .env y levanta los contenedores.
+@P El script deploy/aws/learner-lab.sh hace en un solo paso lo que en la consola tomaría varias pantallas. Primero averigua la IP pública de la PC del administrador, que tendrá acceso al editor de n8n:
 @CODE
-MI_IP=<ip-de-administracion>/32 bash deploy/aws/learner-lab.sh s3://puno-turismo-125389507342/puno-turismo.tgz
+curl https://checkip.amazonaws.com
 @END
-@P La Figura 6 muestra la salida del script, y las Figuras 7 y 8, la instancia ya creada en la consola de AWS.
+@P Después ejecuta el script, reemplazando la IP obtenida:
+@CODE
+MI_IP=132.184.161.31/32 bash deploy/aws/learner-lab.sh s3://puno-turismo-125389507342/puno-turismo.tgz
+@END
+@P El script realiza estas acciones, que se pueden seguir en su salida (Figura 6):
+@N 1.	Busca la imagen (AMI) más reciente de Amazon Linux 2023.
+@N 2.	Crea el grupo de seguridad puno-turismo-sg con los puertos 22, 80, 443 y 5678.
+@N 3.	Lanza una instancia t3.large con 30 GB de disco, la llave vockey y el perfil LabInstanceProfile, que le permite leer S3.
+@N 4.	Entrega a la instancia un script de inicio que instala Docker y Docker Compose, crea 4 GB de memoria de intercambio, descarga el proyecto de S3 y ejecuta instalar.sh, que crea el archivo .env y levanta los contenedores.
+@N 5.	Al final muestra el identificador de la instancia, su IP pública y las direcciones del sitio y de n8n.
 @FIG Figura 6|Creación de la Instancia y Asociación de la IP Elástica|i04-creacion-ec2.png|Salida del script learner-lab.sh y de los comandos de la IP elástica.
-@FIG Figura 7|Instancias EC2 en la Consola de AWS|i09-ec2-instancias.png|La instancia puno-turismo aparece en ejecución.
+@P Para comprobar la instancia en la consola web: en la página del Learner Lab pulsar AWS, buscar EC2 y entrar a Instancias. La instancia puno-turismo debe aparecer En ejecución y, tras un par de minutos, con 3 de 3 comprobaciones superadas (Figuras 7 y 8).
+@FIG Figura 7|Instancias EC2 en la Consola de AWS|i09-ec2-instancias.png|Columna Estado de la instancia: En ejecución.
 @FIG Figura 8|Detalle de la Instancia puno-turismo|i05-ec2-detalle.png|Tipo t3.large, IP elástica 32.201.178.204 y rol LabRole.
 @H2 Paso 6: Asignar la IP Elástica y Revisar los Puertos
-@P En el Learner Lab la instancia se apaga al cerrar la sesión y, al encenderse, recibe otra IP. Para que la dirección del portal no cambie se reserva una IP elástica y se asocia a la instancia (AWS, s.f.-c):
+@P En el Learner Lab la instancia se apaga al cerrar la sesión y, al encenderse, recibe otra IP. Para que la dirección del portal no cambie se reserva una IP elástica y se asocia a la instancia (AWS, s.f.-c).
+@N 1.	Reservar la IP con aws ec2 allocate-address --domain vpc. Anotar el valor de AllocationId (empieza con eipalloc-) y el de PublicIp.
+@N 2.	Asociarla a la instancia:
 @CODE
-aws ec2 allocate-address --domain vpc
-aws ec2 associate-address --instance-id <id-de-la-instancia> --allocation-id <id-de-la-asignacion>
+aws ec2 associate-address --instance-id i-0f905a0105ecb0bca --allocation-id eipalloc-0545dcb707f020f56
 @END
-@P Con la IP 32.201.178.204 el portal queda en https://32-201-178-204.sslip.io. El grupo de seguridad deja abiertos los puertos 80 y 443 para todos y el 5678, del editor de n8n, solo para la IP de administración (Figuras 9 y 10).
-@FIG Figura 9|IP Elástica Asignada a la Instancia|i10-ip-elastica.png|Consola de EC2, sección Direcciones IP elásticas.
-@FIG Figura 10|Reglas de Entrada del Grupo de Seguridad|i06-security-group.png|Puertos 22, 80, 443 y 5678.
-@H2 Paso 7: Verificar los Servicios
-@P Los comandos dentro de la instancia se ejecutan con AWS Systems Manager, sin necesidad de SSH (AWS, s.f.-b). La instalación es correcta cuando los cuatro servicios permanentes están en ejecución, el portlet aparece como STARTED y Caddy informa que obtuvo el certificado (Figura 11).
+@N 3.	Con la IP 32.201.178.204 el portal queda en https://32-201-178-204.sslip.io. El servicio sslip.io convierte la IP en un nombre de dominio para poder obtener el certificado HTTPS sin comprar un dominio.
+@N 4.	En la consola de EC2, entrar a Red y seguridad, Direcciones IP elásticas, y comprobar que la IP aparece asociada a puno-turismo (Figura 9).
+@N 5.	En Grupos de seguridad, abrir puno-turismo-sg, pestaña Reglas de entrada, y comprobar los cuatro puertos (Figura 10). El 5678 debe tener como origen solo la IP de administración.
+@FIG Figura 9|IP Elástica Asignada a la Instancia|i10-ip-elastica.png|La IP fija se conserva aunque el Learner Lab apague la instancia.
+@FIG Figura 10|Reglas de Entrada del Grupo de Seguridad|i06-security-group.png|Puertos 22 (SSH), 80 (HTTP), 443 (HTTPS) y 5678 (editor de n8n).
+@H2 Paso 7: Cargar las Claves de Gemini y Mercado Pago
+@P Las claves no van en el código: se escriben en el archivo .env del servidor. Los comandos dentro de la instancia se envían con AWS Systems Manager, que no necesita SSH (AWS, s.f.-b). Con la clave de Gemini y el Access Token de Mercado Pago a mano, se envía este comando reemplazando los valores:
+@CODE
+cd /home/ec2-user/puno-turismo
+sed -i "s|^GEMINI_API_KEY=.*|GEMINI_API_KEY=<clave-de-gemini>|" .env
+sed -i "s|^MP_ACCESS_TOKEN=.*|MP_ACCESS_TOKEN=<access-token-de-prueba>|" .env
+docker compose up -d n8n
+@END
+@P Cómo obtener cada clave se explica en el Manual de Configuración. Sin ellas el portal funciona igual, pero el chat responde solo con reglas y el botón de pago avisa que la pasarela no está configurada.
+@H2 Paso 8: Verificar los Servicios
+@P Liferay tarda entre 5 y 10 minutos en arrancar la primera vez. Pasado ese tiempo se envían estos comandos de verificación:
 @CODE
 docker compose ps
 docker compose logs liferay | grep "STARTED pe.edu"
+docker compose logs proxy | grep certificate
 docker compose exec n8n n8n list:workflow
 @END
+@P La instalación es correcta cuando se cumplen cuatro condiciones (Figura 11): los servicios db, liferay, n8n y proxy figuran como Up; el portlet aparece como STARTED; Caddy informa certificate obtained successfully; y n8n lista los cuatro flujos.
 @FIG Figura 11|Verificación de los Servicios en la Instancia|i07-verificacion.png|Comandos enviados con AWS Systems Manager Run Command.
-@H2 Paso 8: Activar el Backup Automático
-@P El último paso programa la copia de seguridad diaria. El script instalar-backup.sh crea un temporizador del sistema que ejecuta backup.sh todos los días a las 03:00 (hora de Lima) y sube la copia a S3. Conviene ejecutar el primer backup a mano para comprobar que funciona (Figura 12).
+@H2 Paso 9: Activar el Backup Automático
+@P El último paso programa la copia de seguridad diaria. Se envían estos dos comandos:
 @CODE
 sudo bash deploy/aws/instalar-backup.sh
 sudo bash deploy/aws/backup.sh
 @END
-@FIG Figura 12|Programación y Primera Ejecución del Backup|c09-backup-terminal.png|La copia incluye la base de datos de Liferay, sus documentos, los datos de n8n y la configuración.
+@N 1.	El primero crea un temporizador del sistema que ejecuta backup.sh todos los días a las 03:00, hora de Lima. Su salida muestra la fecha y hora de la próxima ejecución.
+@N 2.	El segundo hace el primer backup a mano: copia la base de datos, los documentos de Liferay, los datos de n8n y la configuración, y los sube a S3.
+@N 3.	La instalación del backup es correcta si aparece "Backup terminado" y la ruta s3://…/backups/ con la fecha del día (Figura 12).
+@FIG Figura 12|Programación y Primera Ejecución del Backup|c09-backup-terminal.png|La última parte muestra el script de restauración listando las copias disponibles.
+@H2 Paso 10: Colocar el Portal como Página de Inicio
+@P En una instalación nueva, Liferay muestra su página de ejemplo. Para publicar la tienda se siguen estos pasos (el detalle con capturas está en el Manual de Configuración):
+@N 1.	Abrir https://32-201-178-204.sslip.io/c/portal/login e ingresar con test@liferay.com y la contraseña test. Liferay pedirá definir una contraseña nueva.
+@N 2.	Abrir el menú de la izquierda, entrar a Generador del sitio, Páginas del sitio web, y pulsar Nuevo, Página de widget. Nombrarla Turismo Puno y elegir el diseño de una columna.
+@N 3.	En la página, pulsar Añadir (+), buscar Turismo en la pestaña Widgets y arrastrar el widget Turismo Puno a la columna.
+@N 4.	Volver a Páginas del sitio web y arrastrar Turismo Puno al primer lugar para que sea la portada.
 @H1 Verificación Final
-@P Con la instalación terminada, la Tabla 3 sirve como lista de control. Si algún punto falla, la Tabla 4 indica la causa más común.
-@TABLE Tabla 3|Lista de Control de la Instalación
+@P Con la instalación terminada, la Tabla 4 sirve como lista de control. Si algún punto falla, la Tabla 5 indica la causa más común.
+@TABLE Tabla 4|Lista de Control de la Instalación
 Prueba | Resultado esperado
 Abrir https://32-201-178-204.sslip.io | Portal de turismo con candado HTTPS
 Abrir el chat y preguntar algo | Respuesta con la etiqueta Gemini
-Pulsar Reservar en un tour | Ventana con el total y el botón de Mercado Pago
+Pulsar Reservar en un tour y luego Pagar con Mercado Pago | Se abre la página de pago de Mercado Pago
 Pulsar Registrarse | Formulario de creación de cuenta de Liferay
 Abrir http://32.201.178.204:5678 desde la IP autorizada | Editor de n8n con cuatro flujos activos
-Revisar s3://…/backups/ | Carpeta con la fecha del último backup
+Revisar s3://puno-turismo-125389507342/backups/ | Carpeta con la fecha del último backup
 @NOTE Elaboración propia.
 @END
 @H1 Solución de Problemas
-@TABLE Tabla 4|Problemas Frecuentes y Soluciones
+@TABLE Tabla 5|Problemas Frecuentes y Soluciones
 Problema | Causa | Solución
 El portal no abre | La sesión del Learner Lab terminó y la instancia está apagada | Pulsar Start Lab y esperar 10 minutos
 El editor de n8n no abre | Cambió la IP de la PC del administrador | Actualizar la regla del puerto 5678 con la IP actual
 La AWS CLI responde InvalidClientTokenId | Vencieron las credenciales del laboratorio | Copiar de nuevo el bloque de AWS Details
-El chat responde con la etiqueta Respuesta rápida | Falta la clave de Gemini o es inválida | Revisar GEMINI_API_KEY en el .env (ver Manual de Configuración)
+El chat responde con la etiqueta Respuesta rápida | Falta la clave de Gemini o es inválida | Revisar GEMINI_API_KEY en el .env
 El pago dice que la pasarela no está configurada | Falta el Access Token de Mercado Pago | Revisar MP_ACCESS_TOKEN en el .env
 Liferay muestra error 500 | El dominio no está entre los hosts válidos | Revisar la variable de hosts válidos en docker-compose.yml
+Los comandos enviados por Systems Manager se cortan a la mitad | docker compose run lee la entrada del script | Ejecutarlo como docker compose run -T … < /dev/null
 @NOTE Elaboración propia, a partir de los problemas que aparecieron durante el despliegue.
 @END
 @PB

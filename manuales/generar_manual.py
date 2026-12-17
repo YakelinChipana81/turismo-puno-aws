@@ -188,7 +188,36 @@ def codigo(doc, lineas):
         r.font.name = 'Consolas'; r.font.size = Pt(9.5)
 
 
-def generar(contenido: Path, salida: Path):
+def copiar_caratula(doc, origen: Path, tipo: str):
+    """Copia la carátula institucional (hasta el primer salto de página) desde otro .docx,
+    con el logo, y cambia el nombre del documento por `tipo`."""
+    import copy
+    from docx.opc.constants import RELATIONSHIP_TYPE as RT
+    fuente = Document(str(origen))
+    W = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+    R = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}'
+    cuerpo = doc.element.body
+    fin = cuerpo[-1]                                     # sectPr del documento nuevo
+    for el in fuente.element.body.iterchildren():
+        if el.tag == W + 'sectPr':
+            break
+        nuevo = copy.deepcopy(el)
+        for blip in nuevo.iter('{http://schemas.openxmlformats.org/drawingml/2006/main}blip'):
+            rid = blip.get(R + 'embed')
+            parte = fuente.part.related_parts[rid]
+            blip.set(R + 'embed', doc.part.relate_to(parte, RT.IMAGE))
+        fin.addprevious(nuevo)
+        texto = ''.join(t.text or '' for t in nuevo.iter(W + 't'))
+        if texto.strip().lower().startswith('manual de'):
+            ts = list(nuevo.iter(W + 't'))
+            ts[0].text = tipo
+            for t in ts[1:]:
+                t.text = ''
+        if nuevo.findall('.//' + W + 'br[@' + W + 'type="page"]'):
+            break
+
+
+def generar(contenido: Path, salida: Path, caratula: Path = None, tipo: str = ''):
     lineas = contenido.read_text(encoding='utf-8').splitlines()
     doc = Document()
     sec = doc.sections[0]
@@ -197,8 +226,11 @@ def generar(contenido: Path, salida: Path):
         setattr(sec, m, Cm(2.54))
     estilo_base(doc)
     numero_pagina(sec)
-    doc.core_properties.author = 'Yakelin Larico'
+    doc.core_properties.author = 'Yakelin Madeleine Chipana Larico; Birgilio Ronald Yanqui Escarcena'
     doc.core_properties.language = 'es-PE'
+    if caratula:
+        copiar_caratula(doc, caratula, tipo)
+        doc.core_properties.title = tipo
 
     i = 0
     while i < len(lineas):
@@ -259,6 +291,9 @@ def generar(contenido: Path, salida: Path):
 
 
 if __name__ == '__main__':
+    # python generar_manual.py contenido.txt Nombre [caratula.docx "Manual de ..."]
     entrada = Path(sys.argv[1])
     nombre = sys.argv[2]
-    generar(entrada, AQUI / (nombre + '.docx'))
+    caratula = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    tipo = sys.argv[4] if len(sys.argv) > 4 else ''
+    generar(entrada, AQUI / (nombre + '.docx'), caratula, tipo)

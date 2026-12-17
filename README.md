@@ -131,4 +131,4 @@ En la carpeta [`manuales/`](manuales/), en Word y PDF:
 - **Manual de Configuración**: `.env`, Liferay, registro, n8n, Gemini, Mercado Pago, catálogo, seguridad y backup.
 - **Manual de Uso**: tienda, cuentas, reserva y pago, asistente Qori por texto y voz, vista móvil y administración.
 
-Se generan con `python manuales/generar_manual.py manuales/contenido-<manual>.txt <Nombre>` y se pasan a PDF con `manuales/convertir-pdf.ps1`.
+Llevan la carátula institucional de la UNAJ (`manuales/caratula-unaj.docx`). Se generan con `python manuales/generar_manual.py manuales/contenido-<manual>.txt <Nombre> manuales/caratula-unaj.docx "Manual de <tipo>"` y se pasan a PDF con `manuales/convertir-pdf.ps1`.
