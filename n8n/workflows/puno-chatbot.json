@@ -1,0 +1,583 @@
+[
+  {
+    "id": "punoChatbot00001",
+    "name": "Asistente Turismo Puno (chat + voz + Gemini)",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "puno-chat",
+          "options": {
+            "allowedOrigins": "*"
+          },
+          "responseMode": "responseNode"
+        },
+        "id": "774e60c7-072c-5385-a1bc-43ed541d36dd",
+        "name": "Webhook Chat",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "webhookId": "87c2920d-f40c-555a-89b3-996e11651fd6"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Asistente turistico de Puno - nodo \"Code\" de n8n\n//  Recibe { message, channel, sessionId } desde el Webhook y\n//  devuelve { reply, speech, suggestions, intent }.\n//  Este archivo es la fuente: build-workflow.ps1 lo inserta en\n//  workflows/puno-chatbot.json.\n// ============================================================\n\nconst body = ($input.first().json.body) || {};\nconst mensaje = String(body.message || '').slice(0, 500);\nconst canal = body.channel === 'voz' ? 'voz' : 'texto';\n\nconst normalizar = (t) => String(t)\n  .toLowerCase()\n  .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')\n  .replace(/[^a-z0-9\\s]/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nconst texto = ' ' + normalizar(mensaje) + ' ';\n\n// Cuenta cuantas palabras clave aparecen al inicio de una palabra del texto\nconst puntaje = (claves) => claves.reduce((n, k) => n + (texto.includes(' ' + k) ? 1 : 0), 0);\n\nconst SUG_GENERAL = ['Islas de los Uros', 'Fiesta de la Candelaria', 'Itinerario de 2 días', '¿Cómo llego a Puno?'];\n\n// Catálogo de tours (lo inserta build_workflows.py desde catalogo-tours.json)\nconst TOURS = [{\"id\": \"uros\", \"nombre\": \"Islas flotantes de los Uros\", \"duracion\": \"Medio día (3 h)\", \"precio\": 45, \"incluye\": [\"Bote ida y vuelta\", \"Guía local\", \"Ingreso a las islas\"], \"salida\": \"8:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Islas%20flotantes%20de%20los%20Uros,%20Lago%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2025.JPG?width=800\"}, {\"id\": \"uros-taquile\", \"nombre\": \"Uros y Taquile\", \"duracion\": \"Día completo (9 h)\", \"precio\": 120, \"incluye\": [\"Bote\", \"Guía bilingüe\", \"Almuerzo de trucha\", \"Ingresos\"], \"salida\": \"7:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Peru%20Isla%20Taquile.jpg?width=800\"}, {\"id\": \"amantani\", \"nombre\": \"Uros, Amantaní y Taquile\", \"duracion\": \"2 días y 1 noche\", \"precio\": 260, \"incluye\": [\"Bote\", \"Guía\", \"Noche en casa de familia\", \"4 comidas\", \"Ingresos\"], \"salida\": \"7:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Amantani%20Island%20Sunset,%20Lake%20Titicaca%20(8297324766).jpg?width=800\"}, {\"id\": \"sillustani\", \"nombre\": \"Chullpas de Sillustani\", \"duracion\": \"Medio día (4 h)\", \"precio\": 65, \"incluye\": [\"Transporte\", \"Guía\", \"Ingreso al complejo\"], \"salida\": \"2:30 p. m. desde tu hotel\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Sillustani,%20Per%C3%BA,%202015-08-01,%20DD%2084.JPG?width=800\"}, {\"id\": \"ruta-sur\", \"nombre\": \"Ruta sur: Chucuito, Juli y Pomata\", \"duracion\": \"Día completo (8 h)\", \"precio\": 95, \"incluye\": [\"Transporte\", \"Guía\", \"Ingresos a templos\"], \"salida\": \"8:00 a. m. desde tu hotel\", \"imagen\": \"\"}, {\"id\": \"city\", \"nombre\": \"City tour y mirador Kuntur Wasi\", \"duracion\": \"Medio día (3 h)\", \"precio\": 40, \"incluye\": [\"Transporte\", \"Guía\", \"Catedral y Plaza de Armas\"], \"salida\": \"9:00 a. m. desde tu hotel\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Vista%20de%20Puno%20y%20el%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2053-54%20PAN.JPG?width=800\"}];\nconst LISTA_TOURS = TOURS.map(t => '• **' + t.nombre + '** (' + t.duracion + '): S/ ' + t.precio + ' por persona').join('\\n');\n\nconst intenciones = [\n  {\n    id: 'saludo', peso: 0.5,\n    claves: ['hola', 'buenas', 'buenos dias', 'buenas tardes', 'allillanchu', 'kamisaraki', 'hey', 'saludos'],\n    respuesta: '¡Hola! Soy Qori, tu guía virtual de Puno. Puedo contarte sobre las islas del lago Titicaca, la Festividad de la Candelaria, comida típica, clima, cómo llegar e itinerarios. ¿Qué te gustaría saber?',\n    sugerencias: SUG_GENERAL\n  },\n  {\n    id: 'gracias', peso: 0.6,\n    claves: ['gracias', 'genial', 'chevere', 'excelente', 'perfecto', 'buenazo'],\n    respuesta: '¡Con gusto! Si necesitas algo más sobre tu viaje a Puno, aquí estoy. ¡Sulpayki!',\n    sugerencias: ['¿Qué comer en Puno?', 'Clima y ropa', 'Teléfonos de emergencia']\n  },\n  {\n    id: 'despedida', peso: 0.6,\n    claves: ['adios', 'chau', 'chao', 'hasta luego', 'nos vemos', 'bye'],\n    respuesta: '¡Buen viaje! Que disfrutes del lago Titicaca. Vuelve cuando quieras.',\n    sugerencias: []\n  },\n  {\n    id: 'asistente', peso: 1,\n    claves: ['quien eres', 'que eres', 'como funcionas', 'eres un robot', 'eres humano'],\n    respuesta: 'Soy Qori, un asistente virtual del portal Turismo Puno. La página corre en Liferay (Java), y mis respuestas vienen de un flujo de n8n, todo desplegado con Docker en AWS. Puedes escribirme o hablarme con el micrófono.',\n    sugerencias: SUG_GENERAL\n  },\n  {\n    id: 'uros', peso: 1,\n    claves: ['uro', 'totora', 'flotante'],\n    respuesta: '**Islas flotantes de los Uros**\\nSon islas artificiales hechas de totora, a unos 5 km del puerto de Puno (unos 20–30 minutos en bote).\\n• El tour clásico dura medio día (unas 3 horas).\\n• Las familias explican cómo construyen las islas, casas y botes de totora.\\n• Puedes pasear en balsa de totora y comprar artesanía.\\nSale todos los días desde el puerto de Puno, normalmente por la mañana.',\n    sugerencias: ['Isla Taquile', 'Itinerario de 1 día', '¿Cuánto cuesta un tour?']\n  },\n  {\n    id: 'taquile', peso: 1,\n    claves: ['taquile', 'textil', 'tejido', 'tejedor', 'chullo'],\n    respuesta: '**Isla Taquile**\\nSu arte textil fue reconocido por la UNESCO como Patrimonio Cultural Inmaterial de la Humanidad. Los hombres tejen chullos y las mujeres fajas y mantas.\\n• Está a unas 2,5–3 horas en bote desde Puno.\\n• Hay una caminata con subidas: ve con calma por la altura.\\n• Prueba el almuerzo de trucha o sopa de quinua.\\nSuele combinarse con los Uros en un tour de día completo.',\n    sugerencias: ['Isla Amantaní', 'Itinerario de 2 días', 'Mal de altura']\n  },\n  {\n    id: 'amantani', peso: 1,\n    claves: ['amantani', 'vivencial', 'pachatata', 'pachamama', 'homestay', 'casa de familia'],\n    respuesta: '**Isla Amantaní**\\nEs el destino del turismo vivencial: duermes en casa de una familia local, compartes sus comidas y conoces su vida diaria.\\n• Al atardecer se sube a los templos de Pachatata y Pachamama, los puntos más altos de la isla.\\n• Lleva abrigo: las noches son muy frías.\\n• Normalmente es un tour de 2 días: Uros, noche en Amantaní y Taquile al día siguiente.',\n    sugerencias: ['Itinerario de 2 días', 'Isla Taquile', 'Clima y ropa']\n  },\n  {\n    id: 'sillustani', peso: 1,\n    claves: ['sillustani', 'chullpa', 'umayo', 'colla', 'torres funerarias'],\n    respuesta: '**Chullpas de Sillustani**\\nTorres funerarias de las culturas colla e inca, junto a la laguna Umayo, a unos 34 km de Puno (unos 45 minutos).\\n• Se visita en medio día, ideal por la tarde para ver el atardecer.\\n• Hay tours desde Puno o puedes ir en taxi o transporte contratado.\\n• Queda de camino a Juliaca, así que también se puede visitar al llegar o al salir.',\n    sugerencias: ['Itinerario de 1 día', 'Juli y Chucuito', '¿Cómo llego a Puno?']\n  },\n  {\n    id: 'sur', peso: 1,\n    claves: ['juli ', 'chucuito', 'inca uyo', 'fertilidad', 'pomata', 'aramu', 'hayu', 'pequena roma'],\n    respuesta: '**Ruta sur del lago: Chucuito, Juli y Pomata**\\n• **Chucuito** (unos 18 km de Puno): el Inca Uyo, conocido como templo de la fertilidad.\\n• **Juli**, la \"Pequeña Roma de América\", por sus templos coloniales.\\n• **Pomata**: el templo de Santiago Apóstol, con fina talla en piedra.\\n• Cerca de Juli está **Aramu Muru** (Hayu Marka), una \"puerta\" tallada en la roca.\\nSe recorre en un día por la carretera a la frontera con Bolivia.',\n    sugerencias: ['Lampa', 'Ir a Bolivia', 'Itinerario de 3 días']\n  },\n  {\n    id: 'lampa', peso: 1,\n    claves: ['lampa', 'rosada', 'piedad'],\n    respuesta: '**Lampa, la ciudad rosada**\\nEstá a unos 80 km de Puno, pasando Juliaca. Sus casonas tienen un característico tono rosado.\\n• La iglesia Santiago Apóstol guarda una réplica de La Piedad de Miguel Ángel y una cripta.\\n• Se visita en medio día.',\n    sugerencias: ['Sillustani', 'Itinerario de 3 días', '¿Qué comer en Puno?']\n  },\n  {\n    id: 'ciudad', peso: 1,\n    claves: ['ciudad', 'plaza', 'catedral', 'kuntur', 'condor', 'mirador', 'yavari', 'puma uta', 'jiron lima', 'centro'],\n    respuesta: '**Qué ver en la ciudad de Puno**\\n• Plaza de Armas y la Catedral de piedra.\\n• Jirón Lima: calle peatonal con restaurantes y cafés.\\n• Miradores Kuntur Wasi (el cóndor) y Puma Uta.\\n• Buque museo Yavarí, un barco de vapor del siglo XIX en el lago.\\n• Puerto de Puno, de donde salen los botes a las islas.',\n    sugerencias: ['Islas de los Uros', '¿Qué comer en Puno?', 'Dónde hospedarme']\n  },\n  {\n    id: 'candelaria', peso: 1,\n    claves: ['candelaria', 'fiesta', 'festividad', 'diablada', 'morenada', 'caporal', 'danza', 'febrero', 'folclor', 'folklor', 'carnaval', 'mamita'],\n    respuesta: '**Festividad de la Virgen de la Candelaria**\\nSe celebra cada año en febrero, con el día central el 2 de febrero. En 2014 la UNESCO la declaró Patrimonio Cultural Inmaterial de la Humanidad.\\n• **Concurso de danzas autóctonas** en el estadio Enrique Torres Belón.\\n• **Parada de veneración** con trajes de luces: diablada, morenada, caporales y más.\\n• Participan decenas de miles de danzantes y músicos.\\nReserva hospedaje con anticipación: es la temporada más llena del año.',\n    sugerencias: ['Dónde hospedarme', 'Clima y ropa', 'Itinerario de 3 días']\n  },\n  {\n    id: 'comida', peso: 1,\n    claves: ['comida', 'comer', 'gastronom', 'plato', 'trucha', 'chairo', 'quinua', 'pesqe', 'pesque', 'karachi', 'restaurant', 'almuerz', 'cena', 'desayun', 'tipic', 'chuno', 'queso'],\n    respuesta: '**Gastronomía puneña**\\n• **Trucha frita**: el plato estrella, con trucha del Titicaca.\\n• **Chairo**: sopa de chuño, carne y verduras, ideal para el frío.\\n• **Pesq\\'e de quinua**: quinua cremosa con leche y queso.\\n• **Thimpu de karachi**: guiso de pez nativo del lago.\\n• Para tomar: mate de coca o de muña, que ayudan con la altura.\\nEn el jirón Lima encuentras muchos restaurantes.',\n    sugerencias: ['Mal de altura', 'Qué ver en la ciudad', 'Isla Taquile']\n  },\n  {\n    id: 'llegar', peso: 1,\n    claves: ['llegar', 'llego', 'vuelo', 'avion', 'aeropuerto', 'bus', 'tren', 'juliaca', 'transporte', 'viajar', 'arequipa', 'cusco', 'cuzco', 'lima', 'terrestre'],\n    respuesta: '**Cómo llegar a Puno**\\n• **En avión**: vuelos desde Lima (y a veces desde Cusco o Arequipa) al aeropuerto Inca Manco Cápac de Juliaca. De ahí a Puno hay unos 45 km, cerca de 1 hora en traslado.\\n• **En bus**: desde Cusco unas 7 horas, desde Arequipa unas 6 horas. Hay buses turísticos con paradas en el camino.\\n• **En tren**: existe un tren turístico Cusco–Puno que cruza el altiplano.',\n    sugerencias: ['Mal de altura', 'Clima y ropa', 'Itinerario de 2 días']\n  },\n  {\n    id: 'clima', peso: 1,\n    claves: ['clima', 'frio', 'lluvia', 'llueve', 'temperatura', 'cuando ir', 'mejor epoca', 'mejor mes', 'temporada', 'ropa', 'abrigo', 'empacar', 'maleta'],\n    respuesta: '**Clima en Puno**\\n• **Mayo a octubre**: temporada seca, días soleados y noches muy frías (pueden bajar de 0 °C). Es la mejor época para el lago.\\n• **Diciembre a marzo**: temporada de lluvias, más verde; febrero coincide con la Candelaria.\\n• El sol es fuerte por la altura: lleva bloqueador, lentes y gorro.\\n• Viste en capas: casaca abrigadora, chompa y ropa térmica para la noche.',\n    sugerencias: ['Mal de altura', 'Fiesta de la Candelaria', '¿Qué comer en Puno?']\n  },\n  {\n    id: 'soroche', peso: 1.2,\n    claves: ['soroche', 'altura', 'altitud', 'mal de altura', 'mareo', 'coca', 'muna', 'oxigeno', 'respirar', 'dolor de cabeza'],\n    respuesta: '**Mal de altura (soroche)**\\nPuno está a unos 3 827 metros sobre el nivel del mar.\\n• Descansa el primer día y camina despacio.\\n• Toma mucha agua y mate de coca o de muña.\\n• Come ligero y evita el alcohol las primeras horas.\\n• Si tienes dolor de cabeza fuerte, vómitos o falta de aire, busca atención médica (SAMU 106).',\n    sugerencias: ['Teléfonos de emergencia', 'Itinerario de 3 días', 'Clima y ropa']\n  },\n  {\n    id: 'hospedaje', peso: 1,\n    claves: ['hotel', 'hospedaje', 'alojamiento', 'hostal', 'hospedarme', 'alojarme', 'donde dormir', 'reserva'],\n    respuesta: '**Dónde hospedarte**\\n• **Centro de Puno** (cerca de la Plaza de Armas y el jirón Lima): práctico para restaurantes y tours.\\n• **Orilla del lago**: hoteles con vista al Titicaca, algo más alejados.\\n• **Islas**: noche vivencial en Amantaní o en albergues de Uros y Llachón (Capachica).\\nEn febrero, por la Candelaria, reserva con semanas de anticipación.',\n    sugerencias: ['Isla Amantaní', 'Fiesta de la Candelaria', '¿Cuánto cuesta un tour?']\n  },\n  {\n    id: 'precios', peso: 1,\n    claves: ['precio', 'costo', 'cuesta', 'cuanto sale', 'tarifa', 'soles', 'presupuesto', 'barato', 'caro', 'entrada'],\n    respuesta: '**Tours y precios por persona**\\n' + LISTA_TOURS + '\\nPuedes reservar y pagar en línea con Mercado Pago desde el botón **Reservar** de cada tour.',\n    sugerencias: ['Quiero reservar un tour', 'Uros y Taquile', 'Itinerario de 2 días']\n  },\n  {\n    id: 'reservar', peso: 1.3,\n    claves: ['reserv', 'comprar', 'pagar', 'pago', 'mercado pago', 'tarjeta', 'yape', 'contratar', 'separar', 'cupo'],\n    respuesta: '**Reserva tu tour en línea**\\n1. Elige el tour y pulsa **Reservar**.\\n2. Indica la fecha, el número de personas y tus datos.\\n3. Paga con **Mercado Pago** (tarjeta, Yape o efectivo) y recibes la confirmación al instante.\\n' + LISTA_TOURS,\n    sugerencias: ['¿Qué incluye el tour a Amantaní?', 'Uros y Taquile', '¿Cómo llego a Puno?']\n  },\n  {\n    id: 'emergencia', peso: 1.2,\n    claves: ['emergencia', 'policia', 'seguridad', 'seguro', 'ayuda', 'hospital', 'clinica', 'telefono', 'robo', 'robaron', 'perdi', 'bombero', 'ambulancia'],\n    respuesta: '**Teléfonos útiles en Puno**\\n• Policía: **105**\\n• Bomberos: **116**\\n• SAMU (emergencias médicas): **106**\\n• iPerú (asistencia al turista): **(01) 574-8000**\\nConsejo: usa taxis de empresas registradas y no dejes tus objetos de valor a la vista.',\n    sugerencias: ['Mal de altura', 'Dónde hospedarme', '¿Cómo llego a Puno?']\n  },\n  {\n    id: 'bolivia', peso: 1,\n    claves: ['bolivia', 'copacabana', 'isla del sol', 'frontera', 'yunguyo', 'desaguadero', 'la paz'],\n    respuesta: '**Cruzar a Bolivia**\\nDesde Puno hay buses a Copacabana y La Paz.\\n• El paso más usado por turistas es **Kasani (Yunguyo)**, rumbo a Copacabana e Isla del Sol.\\n• El otro paso es **Desaguadero**, más directo a La Paz.\\nLleva tu pasaporte o documento válido y revisa los requisitos migratorios antes de viajar.',\n    sugerencias: ['Juli y Chucuito', 'Itinerario de 3 días', 'Teléfonos de emergencia']\n  },\n  {\n    id: 'titicaca', peso: 0.7,\n    claves: ['titicaca', 'lago', 'isla', 'bote', 'lancha', 'puerto'],\n    respuesta: '**Lago Titicaca**\\nEs el lago navegable más alto del mundo, a unos 3 810 metros de altitud, compartido entre Perú y Bolivia.\\nDesde el puerto de Puno salen botes a:\\n• **Uros**: islas flotantes de totora (medio día).\\n• **Taquile**: arte textil UNESCO (día completo).\\n• **Amantaní**: turismo vivencial con noche en casa de familia.\\n¿Sobre cuál quieres saber más?',\n    sugerencias: ['Islas de los Uros', 'Isla Taquile', 'Isla Amantaní']\n  }\n];\n\n// ---------- Itinerarios (dependen del numero de dias) ----------\nconst ITINERARIOS = {\n  1: '**Puno en 1 día**\\n• Mañana: tour en bote a las islas de los Uros (unas 3 horas).\\n• Tarde: Chullpas de Sillustani y atardecer en la laguna Umayo.\\n• Noche: Plaza de Armas, Catedral y cena en el jirón Lima.',\n  2: '**Puno en 2 días**\\n• Día 1: Uros por la mañana y noche vivencial con una familia en Amantaní.\\n• Día 2: Isla Taquile, almuerzo de trucha y retorno a Puno por la tarde.',\n  3: '**Puno en 3 días**\\n• Día 1: aclimatación, mirador Kuntur Wasi y Sillustani al atardecer.\\n• Día 2: Uros y noche vivencial en Amantaní.\\n• Día 3: Taquile y retorno, o la ruta sur por Chucuito, Juli y Pomata.'\n};\nconst numeroDias = () => {\n  if (/ (1|un|uno) dia/.test(texto)) return 1;\n  if (/ (2|dos) dia/.test(texto)) return 2;\n  if (/ (3|tres|4|cuatro|5|cinco) dia/.test(texto)) return 3;\n  return 0;\n};\nconst quiereItinerario = puntaje(['itinerario', 'plan', 'ruta', 'recorrido', 'que hacer', 'que visitar', 'que ver', 'que me recomiendas', 'recomienda', 'tour']) > 0 || numeroDias() > 0;\n\n// ---------- Elegir la mejor intencion ----------\nlet mejor = null;\nlet mejorPuntaje = 0;\nfor (const it of intenciones) {\n  const p = puntaje(it.claves) * it.peso;\n  if (p > mejorPuntaje) { mejor = it; mejorPuntaje = p; }\n}\n\nlet reply, suggestions, intent;\n\nif (!mensaje.trim()) {\n  intent = 'vacio';\n  reply = 'No te escuché bien. ¿Puedes repetir tu pregunta?';\n  suggestions = SUG_GENERAL;\n} else if (quiereItinerario && (!mejor || mejorPuntaje < 1 || mejor.id === 'titicaca' || mejor.id === 'saludo')) {\n  const d = numeroDias() || 2;\n  intent = 'itinerario_' + d;\n  reply = ITINERARIOS[d] + '\\n¿Quieres detalles de algún lugar?';\n  suggestions = d === 1 ? ['Itinerario de 2 días', 'Islas de los Uros', 'Sillustani']\n             : d === 2 ? ['Itinerario de 3 días', 'Isla Amantaní', '¿Cuánto cuesta un tour?']\n             : ['Juli y Chucuito', 'Mal de altura', 'Dónde hospedarme'];\n} else if (mejor) {\n  intent = mejor.id;\n  reply = mejor.respuesta;\n  suggestions = mejor.sugerencias;\n} else {\n  intent = 'desconocido';\n  reply = 'Aún no tengo información sobre eso. Puedo ayudarte con: islas del Titicaca (Uros, Taquile, Amantaní), Sillustani, la Festividad de la Candelaria, comida típica, clima, mal de altura, cómo llegar, hospedaje e itinerarios.';\n  suggestions = SUG_GENERAL;\n}\n\n// ---------- Tours que se muestran como tarjetas en el chat ----------\nconst TOURS_POR_INTENCION = {\n  uros: ['uros', 'uros-taquile'], taquile: ['uros-taquile', 'amantani'], amantani: ['amantani'],\n  sillustani: ['sillustani'], sur: ['ruta-sur'], ciudad: ['city'], titicaca: ['uros', 'uros-taquile', 'amantani'],\n  precios: TOURS.map(t => t.id), reservar: TOURS.map(t => t.id),\n  itinerario_1: ['uros', 'sillustani'], itinerario_2: ['amantani'], itinerario_3: ['city', 'amantani', 'ruta-sur']\n};\nconst tours = (TOURS_POR_INTENCION[intent] || []).slice(0, 6);\n\n// ---------- Consulta para Gemini ----------\n// Gemini recibe toda la base de conocimiento como contexto y responde la pregunta.\n// Si Gemini no está disponible, el flujo usa la respuesta de reglas (reply).\nconst CONTEXTO = intenciones.map(it => it.respuesta).join('\\n\\n') + '\\n\\n' +\n  Object.values(ITINERARIOS).join('\\n\\n') + '\\n\\n**Catálogo de tours (precios por persona, en soles)**\\n' +\n  TOURS.map(t => '• ' + t.nombre + ' — ' + t.duracion + ' — S/ ' + t.precio + ' — incluye: ' + t.incluye.join(', ') + ' — salida: ' + t.salida).join('\\n');\n\nconst INSTRUCCIONES = [\n  'Eres Qori, el guía turístico virtual del portal \"Turismo Puno\" (Perú). Respondes en español, con un tono cálido y claro.',\n  'Reglas:',\n  '- Responde en máximo 120 palabras. Usa **negritas** y viñetas con \"• \" cuando ayuden a leer.',\n  '- Usa la INFORMACIÓN DE PUNO de abajo como fuente principal. Puedes agregar conocimiento general sobre Puno, pero no inventes precios, horarios, teléfonos ni datos de contacto.',\n  '- Los únicos tours que se venden en este portal son los del catálogo, con esos precios. Si el usuario quiere reservar o pagar, indícale que pulse el botón **Reservar** del tour y que el pago es con Mercado Pago.',\n  '- Si la pregunta no tiene relación con turismo en Puno o en Perú, dilo con amabilidad y ofrece ayuda con su viaje.',\n  '- Si el usuario habla por voz, evita tablas y listas largas.',\n  '',\n  'INFORMACIÓN DE PUNO:',\n  CONTEXTO\n].join('\\n');\n\nconst historial = (Array.isArray(body.history) ? body.history : []).slice(-8)\n  .filter(h => h && typeof h.text === 'string' && h.text.trim())\n  .map(h => ({ role: h.role === 'user' ? 'user' : 'model', parts: [{ text: String(h.text).slice(0, 800) }] }));\nwhile (historial.length && historial[0].role !== 'user') historial.shift();\n\nconst geminiRequest = {\n  systemInstruction: { parts: [{ text: INSTRUCCIONES }] },\n  contents: historial.concat([{ role: 'user', parts: [{ text: (canal === 'voz' ? '(Pregunta por voz) ' : '') + (mensaje || 'Hola') }] }]),\n  generationConfig: { temperature: 0.6, maxOutputTokens: 1024 }\n};\n\nreturn [{\n  json: {\n    reply,\n    suggestions,\n    intent,\n    tours,\n    channel: canal,\n    sessionId: body.sessionId || null,\n    geminiRequest\n  }\n}];\n"
+        },
+        "id": "bec0aa03-e938-5c6a-adc5-3c042362d841",
+        "name": "Base de conocimiento Puno",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          260,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}:generateContent",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "x-goog-api-key",
+                "value": "={{ $env.GEMINI_API_KEY }}"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 25000
+          },
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.geminiRequest) }}"
+        },
+        "id": "13228720-8098-5584-a38b-f359f0edc630",
+        "name": "Gemini",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          520,
+          0
+        ],
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Nodo \"Combinar respuesta\" (Code) del flujo del asistente\n//  Entrada: la salida del nodo HTTP \"Gemini\" (o su error).\n//  Usa el texto de Gemini y, si no hay, la respuesta por reglas.\n// ============================================================\nconst base = $('Base de conocimiento Puno').first().json;\nconst g = $input.first().json || {};\n\nlet texto = '';\ntry {\n  const partes = (((g.candidates || [])[0] || {}).content || {}).parts || [];\n  texto = partes.map(p => p.text || '').join('').trim();\n} catch (e) { texto = ''; }\n\nconst usarGemini = texto.length > 0;\nconst reply = usarGemini ? texto : base.reply;\n\n// Versión para leer en voz alta: sin markdown ni viñetas\nconst speech = reply\n  .replace(/\\*\\*|__|`|#+\\s?/g, '')\n  .replace(/^\\s*[•\\-*]\\s*/gm, '')\n  .replace(/\\n+/g, '. ')\n  .replace(/\\.\\s*\\./g, '.')\n  .replace(/:\\./g, ':')\n  .trim();\n\nreturn [{\n  json: {\n    reply,\n    speech,\n    suggestions: base.suggestions,\n    intent: base.intent,\n    tours: base.tours,\n    engine: usarGemini ? 'gemini' : 'reglas',\n    geminiError: usarGemini ? null : ((g.error && (g.error.message || g.error)) || null),\n    channel: base.channel,\n    sessionId: base.sessionId,\n    timestamp: new Date().toISOString()\n  }\n}];\n"
+        },
+        "id": "b7708add-09c5-515d-8468-9de58226242f",
+        "name": "Combinar respuesta",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          780,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "firstIncomingItem",
+          "options": {}
+        },
+        "id": "da12d132-4f1e-5d3e-9aab-36cc4557d458",
+        "name": "Responder",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          1040,
+          0
+        ]
+      }
+    ],
+    "connections": {
+      "Webhook Chat": {
+        "main": [
+          [
+            {
+              "node": "Base de conocimiento Puno",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Base de conocimiento Puno": {
+        "main": [
+          [
+            {
+              "node": "Gemini",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gemini": {
+        "main": [
+          [
+            {
+              "node": "Combinar respuesta",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Combinar respuesta": {
+        "main": [
+          [
+            {
+              "node": "Responder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "America/Lima"
+    },
+    "pinData": {}
+  },
+  {
+    "id": "punoPagos0000001",
+    "name": "Pagos: crear pago con Mercado Pago",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "crear-pago",
+          "options": {
+            "allowedOrigins": "*"
+          },
+          "responseMode": "responseNode"
+        },
+        "id": "e8dd4c09-2cfd-570b-870a-315b7ad77314",
+        "name": "Webhook Crear pago",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "webhookId": "6a743b2b-b3e2-5cc4-b152-f0ec9213f29b"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Nodo \"Validar reserva\" (Code) del flujo de pagos\n//  Recibe { tourId, fecha, personas, nombre, email, telefono }\n//  y arma la \"preferencia\" de pago de Mercado Pago (Checkout Pro).\n//  El precio se toma del catálogo del servidor, nunca del navegador.\n// ============================================================\nconst TOURS = [{\"id\": \"uros\", \"nombre\": \"Islas flotantes de los Uros\", \"duracion\": \"Medio día (3 h)\", \"precio\": 45, \"incluye\": [\"Bote ida y vuelta\", \"Guía local\", \"Ingreso a las islas\"], \"salida\": \"8:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Islas%20flotantes%20de%20los%20Uros,%20Lago%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2025.JPG?width=800\"}, {\"id\": \"uros-taquile\", \"nombre\": \"Uros y Taquile\", \"duracion\": \"Día completo (9 h)\", \"precio\": 120, \"incluye\": [\"Bote\", \"Guía bilingüe\", \"Almuerzo de trucha\", \"Ingresos\"], \"salida\": \"7:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Peru%20Isla%20Taquile.jpg?width=800\"}, {\"id\": \"amantani\", \"nombre\": \"Uros, Amantaní y Taquile\", \"duracion\": \"2 días y 1 noche\", \"precio\": 260, \"incluye\": [\"Bote\", \"Guía\", \"Noche en casa de familia\", \"4 comidas\", \"Ingresos\"], \"salida\": \"7:00 a. m. desde el puerto de Puno\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Amantani%20Island%20Sunset,%20Lake%20Titicaca%20(8297324766).jpg?width=800\"}, {\"id\": \"sillustani\", \"nombre\": \"Chullpas de Sillustani\", \"duracion\": \"Medio día (4 h)\", \"precio\": 65, \"incluye\": [\"Transporte\", \"Guía\", \"Ingreso al complejo\"], \"salida\": \"2:30 p. m. desde tu hotel\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Sillustani,%20Per%C3%BA,%202015-08-01,%20DD%2084.JPG?width=800\"}, {\"id\": \"ruta-sur\", \"nombre\": \"Ruta sur: Chucuito, Juli y Pomata\", \"duracion\": \"Día completo (8 h)\", \"precio\": 95, \"incluye\": [\"Transporte\", \"Guía\", \"Ingresos a templos\"], \"salida\": \"8:00 a. m. desde tu hotel\", \"imagen\": \"\"}, {\"id\": \"city\", \"nombre\": \"City tour y mirador Kuntur Wasi\", \"duracion\": \"Medio día (3 h)\", \"precio\": 40, \"incluye\": [\"Transporte\", \"Guía\", \"Catedral y Plaza de Armas\"], \"salida\": \"9:00 a. m. desde tu hotel\", \"imagen\": \"https://commons.wikimedia.org/wiki/Special:FilePath/Vista%20de%20Puno%20y%20el%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2053-54%20PAN.JPG?width=800\"}];\nconst b = $input.first().json.body || {};\n\nconst tour = TOURS.find(t => t.id === b.tourId);\nconst personas = parseInt(b.personas, 10);\nconst nombre = String(b.nombre || '').trim().slice(0, 80);\nconst email = String(b.email || '').trim().slice(0, 120);\nconst telefono = String(b.telefono || '').trim().slice(0, 20);\nconst fecha = String(b.fecha || '').trim();\n\n// Fecha de hoy en Lima (UTC-5)\nconst hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);\nconst limite = new Date(Date.now() + 365 * 86400 * 1000).toISOString().slice(0, 10);\n\nlet error = null;\nif (!tour) error = 'Elige un tour válido.';\nelse if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(fecha) || fecha < hoy || fecha > limite) error = 'Elige una fecha desde hoy y dentro de los próximos 12 meses.';\nelse if (!(personas >= 1 && personas <= 15)) error = 'El número de personas debe estar entre 1 y 15.';\nelse if (nombre.length < 3) error = 'Escribe tu nombre completo.';\nelse if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) error = 'Escribe un correo electrónico válido.';\nelse if (!$env.MP_ACCESS_TOKEN) error = 'La pasarela de pagos aún no está configurada en el servidor.';\n\nconst base = String($env.PUBLIC_URL || '').replace(/\\/$/, '');\nconst reserva = 'TP-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();\nconst total = tour ? tour.precio * (personas || 0) : 0;\n\nconst preference = tour ? {\n  items: [{\n    id: tour.id,\n    title: tour.nombre + ' (' + fecha + ')',\n    description: tour.duracion + ' · ' + personas + ' persona(s)',\n    quantity: personas,\n    currency_id: 'PEN',\n    unit_price: tour.precio\n  }],\n  payer: { name: nombre, email },\n  back_urls: {\n    success: base + '/?pago=exito',\n    failure: base + '/?pago=error',\n    pending: base + '/?pago=pendiente'\n  },\n  auto_return: 'approved',\n  external_reference: reserva,\n  notification_url: base + '/webhook/mp-notificacion',\n  statement_descriptor: 'TURISMO PUNO',\n  metadata: { reserva, tour_id: tour.id, fecha, personas, telefono }\n} : null;\n\nreturn [{\n  json: {\n    ok: !error,\n    error,\n    reserva,\n    tour: tour ? { id: tour.id, nombre: tour.nombre, precio: tour.precio } : null,\n    fecha,\n    personas,\n    total,\n    sandbox: String($env.MP_ACCESS_TOKEN || '').startsWith('TEST-'),\n    preference\n  }\n}];\n"
+        },
+        "id": "dbb74b79-4bf4-530f-8d83-ce8fca470b1d",
+        "name": "Validar reserva",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          260,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "5b4c4c54-9136-5c7e-926f-b2e1d47b733e",
+                "leftValue": "={{ $json.ok }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "id": "68477fae-8131-541f-9184-67592fb7b8a7",
+        "name": "¿Reserva válida?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          520,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "url": "https://api.mercadopago.com/checkout/preferences",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "=Bearer {{ $env.MP_ACCESS_TOKEN }}"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 15000
+          },
+          "method": "POST",
+          "sendBody": true,
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify($json.preference) }}"
+        },
+        "id": "5cd876fd-5a89-5f63-889d-a307d4b1316d",
+        "name": "Mercado Pago: crear preferencia",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          780,
+          -120
+        ],
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Nodo \"Respuesta de pago\" (Code)\n//  Devuelve al navegador el enlace de pago de Mercado Pago\n//  o el motivo por el que no se pudo crear.\n// ============================================================\nconst v = $('Validar reserva').first().json;\nif (!v.ok) {\n  return [{ json: { ok: false, error: v.error } }];\n}\n\nconst r = $input.first().json || {};\nconst url = v.sandbox ? (r.sandbox_init_point || r.init_point) : (r.init_point || r.sandbox_init_point);\n\nif (!url) {\n  const detalle = (r.error && (r.error.message || r.error.description)) || r.message || '';\n  return [{ json: { ok: false, error: 'Mercado Pago no pudo crear el pago. ' + detalle } }];\n}\n\nreturn [{\n  json: {\n    ok: true,\n    reserva: v.reserva,\n    url,\n    preferenceId: r.id,\n    tour: v.tour.nombre,\n    fecha: v.fecha,\n    personas: v.personas,\n    total: v.total\n  }\n}];\n"
+        },
+        "id": "80699e5a-597b-5e70-9211-8b81fc799969",
+        "name": "Respuesta de pago",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1040,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "firstIncomingItem",
+          "options": {}
+        },
+        "id": "e75a36dc-31ef-5e24-a3a6-502a68217dd3",
+        "name": "Responder pago",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          1300,
+          0
+        ]
+      }
+    ],
+    "connections": {
+      "Webhook Crear pago": {
+        "main": [
+          [
+            {
+              "node": "Validar reserva",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validar reserva": {
+        "main": [
+          [
+            {
+              "node": "¿Reserva válida?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "¿Reserva válida?": {
+        "main": [
+          [
+            {
+              "node": "Mercado Pago: crear preferencia",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Respuesta de pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mercado Pago: crear preferencia": {
+        "main": [
+          [
+            {
+              "node": "Respuesta de pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Respuesta de pago": {
+        "main": [
+          [
+            {
+              "node": "Responder pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "America/Lima"
+    },
+    "pinData": {}
+  },
+  {
+    "id": "punoPagoEstado01",
+    "name": "Pagos: consultar estado",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "GET",
+          "path": "estado-pago",
+          "options": {
+            "allowedOrigins": "*"
+          },
+          "responseMode": "responseNode"
+        },
+        "id": "f3a58e2e-b505-5710-ad93-f036a5e4caf7",
+        "name": "Webhook Estado",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "webhookId": "2db4771f-6d99-5f1f-8f0a-390aa33b1745"
+      },
+      {
+        "parameters": {
+          "url": "=https://api.mercadopago.com/v1/payments/{{ encodeURIComponent($json.query.payment_id || 'sin-id') }}",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "=Bearer {{ $env.MP_ACCESS_TOKEN }}"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 15000
+          }
+        },
+        "id": "fbe6395c-c147-5ff1-802a-014772c348a3",
+        "name": "Mercado Pago: consultar pago",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          260,
+          0
+        ],
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Nodo \"Estado del pago\" (Code)\n//  Resume el pago consultado en Mercado Pago para mostrarlo en la\n//  página de confirmación (sin exponer los datos del comprador).\n// ============================================================\nconst p = $input.first().json || {};\nif (!p.id || p.error || !p.status) {\n  return [{ json: { ok: false, error: 'No se encontró el pago en Mercado Pago.' } }];\n}\n\nconst item = ((p.additional_info || {}).items || [])[0] || {};\nconst ESTADOS = {\n  approved: 'Aprobado', pending: 'Pendiente', in_process: 'En revisión', rejected: 'Rechazado',\n  cancelled: 'Cancelado', refunded: 'Devuelto', authorized: 'Autorizado'\n};\n\nreturn [{\n  json: {\n    ok: true,\n    id: p.id,\n    estado: p.status,\n    estadoTexto: ESTADOS[p.status] || p.status,\n    detalle: p.status_detail,\n    monto: p.transaction_amount,\n    moneda: p.currency_id,\n    reserva: p.external_reference,\n    tour: item.title || p.description || '',\n    metodo: p.payment_method_id,\n    fecha: p.date_approved || p.date_created\n  }\n}];\n"
+        },
+        "id": "1a057ff4-2c9b-51fa-acaa-46c7e8186712",
+        "name": "Estado del pago",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          520,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "respondWith": "firstIncomingItem",
+          "options": {}
+        },
+        "id": "2fc89e87-caa8-571e-a104-f37e3be7481d",
+        "name": "Responder estado",
+        "type": "n8n-nodes-base.respondToWebhook",
+        "typeVersion": 1.1,
+        "position": [
+          780,
+          0
+        ]
+      }
+    ],
+    "connections": {
+      "Webhook Estado": {
+        "main": [
+          [
+            {
+              "node": "Mercado Pago: consultar pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mercado Pago: consultar pago": {
+        "main": [
+          [
+            {
+              "node": "Estado del pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Estado del pago": {
+        "main": [
+          [
+            {
+              "node": "Responder estado",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "America/Lima"
+    },
+    "pinData": {}
+  },
+  {
+    "id": "punoPagoNotif001",
+    "name": "Pagos: notificación de Mercado Pago",
+    "active": false,
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "mp-notificacion",
+          "options": {
+            "allowedOrigins": "*"
+          }
+        },
+        "id": "c6b712fe-427a-59fe-ae9f-8d10e4eb7371",
+        "name": "Webhook Notificación",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2,
+        "position": [
+          0,
+          0
+        ],
+        "webhookId": "baa36843-eb5d-5254-8535-b845cfbafb34"
+      },
+      {
+        "parameters": {
+          "jsCode": "// ============================================================\n//  Nodos de la notificación de Mercado Pago (webhook)\n//  1) \"Leer notificación\": obtiene el id del pago que avisa MP.\n//  2) \"Registrar pago\": guarda un resumen en los datos del flujo.\n// ============================================================\n\n// ---- LEER ----\nconst w = $input.first().json || {};\nconst q = w.query || {};\nconst b = w.body || {};\nconst tipo = b.type || q.type || q.topic || '';\nconst id = (b.data && b.data.id) || q['data.id'] || q.id || '';\nif (tipo !== 'payment' || !id) {\n  return [];   // otras notificaciones (merchant_order, pruebas) no se procesan\n}\nreturn [{ json: { paymentId: String(id) } }];\n\n// ---- REGISTRAR ---- (separado por build_workflows.py)"
+        },
+        "id": "d0261458-db86-5aa0-a08c-0c5f67d3ba06",
+        "name": "Leer notificación",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          260,
+          0
+        ]
+      },
+      {
+        "parameters": {
+          "url": "=https://api.mercadopago.com/v1/payments/{{ $json.paymentId }}",
+          "sendHeaders": true,
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Authorization",
+                "value": "=Bearer {{ $env.MP_ACCESS_TOKEN }}"
+              }
+            ]
+          },
+          "options": {
+            "timeout": 15000
+          }
+        },
+        "id": "fbbc8d21-93c9-574d-9833-a92c5783017e",
+        "name": "Mercado Pago: obtener pago",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          520,
+          0
+        ],
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "jsCode": "const p = $input.first().json || {};\nif (!p.id) return [{ json: { registrado: false, motivo: 'pago no encontrado' } }];\n\nconst datos = $getWorkflowStaticData('global');\ndatos.pagos = Array.isArray(datos.pagos) ? datos.pagos : [];\nconst resumen = {\n  id: p.id,\n  estado: p.status,\n  monto: p.transaction_amount,\n  moneda: p.currency_id,\n  reserva: p.external_reference,\n  tour: (((p.additional_info || {}).items || [])[0] || {}).title || p.description || '',\n  fecha: p.date_approved || p.date_created,\n  recibido: new Date().toISOString()\n};\ndatos.pagos = [resumen].concat(datos.pagos.filter(x => x.id !== p.id)).slice(0, 200);\n\nreturn [{ json: Object.assign({ registrado: true, totalRegistrados: datos.pagos.length }, resumen) }];"
+        },
+        "id": "59e48a4d-7cc8-51e6-8c53-99359ac4e393",
+        "name": "Registrar pago",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          780,
+          0
+        ]
+      }
+    ],
+    "connections": {
+      "Webhook Notificación": {
+        "main": [
+          [
+            {
+              "node": "Leer notificación",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Leer notificación": {
+        "main": [
+          [
+            {
+              "node": "Mercado Pago: obtener pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Mercado Pago: obtener pago": {
+        "main": [
+          [
+            {
+              "node": "Registrar pago",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "timezone": "America/Lima"
+    },
+    "pinData": {}
+  }
+]

@@ -1,0 +1,267 @@
+@TT Portal Turístico de Puno con Liferay, n8n y Docker Compose en AWS: Manual de Instalación y Configuración
+@C Yakelin Larico
+@C Escuela Profesional de Ingeniería de Software, Universidad Nacional de Juliaca
+@C [Nombre y código del curso]
+@C [Nombre del docente]
+@C 19 de noviembre de 2026
+@PB
+@H1 Portal Turístico de Puno con Liferay, n8n y Docker Compose en AWS: Manual de Instalación y Configuración
+@P Puno recibe cada año a miles de visitantes que llegan atraídos por el lago Titicaca, las islas de los Uros y Taquile o la Festividad de la Virgen de la Candelaria. Buena parte de la información que buscan antes de viajar se repite: cómo llegar, qué ropa llevar, cuántos días quedarse o qué hacer con el mal de altura. Por eso se planteó un portal turístico que, además de presentar los destinos, contara con un asistente capaz de responder esas preguntas por escrito y por voz.
+@P Este documento describe el proceso completo de construcción y puesta en marcha del portal, a modo de manual de instalación y configuración. La página se desarrolló como un portlet Java para Liferay Portal; el asistente, llamado Qori, es un flujo de n8n, y todo el sistema se ejecuta con Docker Compose en una instancia de Amazon EC2 dentro del AWS Academy Learner Lab.
+@H2 Objetivos
+@H3 Objetivo General
+@P Desplegar en Amazon Web Services un portal turístico responsivo sobre Puno, integrado con un chatbot y asistente de voz construido en n8n.
+@H3 Objetivos Específicos
+@N 1.	Desarrollar la página del portal como un módulo Java (portlet OSGi) para Liferay Portal 7.4.
+@N 2.	Construir en n8n un flujo que reciba preguntas por un webhook y responda con información turística de Puno, en texto y en una versión preparada para leerse en voz alta.
+@N 3.	Empaquetar todos los servicios con Docker Compose para que la instalación se repita con un solo comando.
+@N 4.	Publicar el sistema en AWS con HTTPS, una dirección IP fija y acceso restringido a las herramientas de administración.
+@N 5.	Documentar cada paso con capturas de pantalla para que la instalación pueda reproducirse.
+@H1 Justificación del Uso de AWS
+@P El portal necesitaba un servidor disponible desde internet, con memoria suficiente para Liferay y con una dirección pública estable para el certificado HTTPS. Una computadora personal no cumple esas condiciones: se apaga, cambia de dirección IP y queda detrás del router de la casa. La computación en la nube resuelve ese problema porque ofrece recursos bajo demanda, accesibles por red, que se pueden ampliar o liberar según se necesite (Mell & Grance, 2011).
+@P Se eligió Amazon Web Services, en primer lugar, porque el curso da acceso al AWS Academy Learner Lab, un entorno con servicios reales de AWS pensado para la formación (Amazon Web Services [AWS], s.f.-a). Gracias a él no fue necesario registrar una tarjeta de crédito ni contratar un hosting. En segundo lugar, Liferay, su motor de búsqueda interno, PostgreSQL y n8n necesitan alrededor de 5 GB de memoria, y Amazon EC2 permite escoger el tipo de instancia adecuado (AWS, s.f.-d); se usó una t3.large con 8 GB en lugar de comprar un equipo físico.
+@P Otro motivo fue la dirección fija. En el Learner Lab la instancia se apaga al cerrar la sesión y, al encenderse, recibe otra IP. Una dirección IP elástica conserva la misma dirección pública entre reinicios (AWS, s.f.-c), de modo que el dominio y el certificado HTTPS no cambian. A esto se suma la seguridad: los grupos de seguridad de EC2 funcionan como un firewall que deja abiertos solo los puertos 80 y 443 para el público y limita el editor de n8n a la IP de quien administra. Los ajustes dentro del servidor se hicieron con AWS Systems Manager, que ejecuta comandos sin abrir sesiones SSH (AWS, s.f.-b).
+@P Por último, el código se guardó en Amazon S3 (AWS, s.f.-e) y un script crea la instancia, la configura y levanta los servicios, lo que hace que el despliegue sea repetible. Esto coincide con las ventajas que AWS atribuye a la nube: pagar solo por lo que se usa, dejar de adivinar la capacidad necesaria y ganar velocidad para desplegar (AWS, s.f.-f). La Tabla 1 resume los servicios empleados.
+@TABLE Tabla 1|Servicios de AWS Utilizados y su Función
+Servicio de AWS | Función en el proyecto
+Amazon EC2 (t3.large, Amazon Linux 2023) | Servidor donde se ejecutan Liferay, PostgreSQL, n8n y Caddy
+Dirección IP elástica | Dirección pública fija 32.201.178.204
+Grupo de seguridad | Firewall: puertos 22, 80 y 443 abiertos; 5678 solo para administración
+Amazon S3 | Almacenamiento del código empaquetado del proyecto
+AWS Systems Manager | Ejecución remota de comandos sin SSH
+IAM (rol LabRole) | Permiso de la instancia para leer S3 y usar Systems Manager
+@NOTE Elaboración propia.
+@END
+@H1 Descripción de la Solución
+@P La Tabla 2 relaciona cada requisito planteado por el docente con la forma en que se cumplió y con la figura que lo demuestra.
+@TABLE Tabla 2|Requisitos del Proyecto y Forma de Cumplimiento
+Requisito | Cómo se cumple | Evidencia
+Aplicación asignada | Portal turístico de Puno en Liferay con destinos, Candelaria, gastronomía, itinerarios e información práctica | Figuras 25 y 26
+Diseño responsivo | La vista se reorganiza en una, dos o tres columnas según el ancho de la pantalla | Figuras 28 a 31
+Integración con chatbot | Chat flotante Qori en todas las secciones, conectado al webhook de n8n | Figuras 27 y 30
+Uso de n8n | Flujo de tres nodos: Webhook, Code y Respond to Webhook | Figuras 18 a 24
+Despliegue en AWS | EC2, IP elástica, grupo de seguridad, S3 y Systems Manager en el Learner Lab | Figuras 2 y 5 a 12
+Proceso documentado | Manual de nueve pasos con capturas de pantalla | Sección Manual de Instalación y Configuración
+@NOTE Elaboración propia.
+@END
+@H2 Arquitectura
+@P Todo el tráfico entra por Caddy, un servidor web que obtiene y renueva automáticamente el certificado HTTPS (Caddy, s.f.). Caddy envía las rutas /webhook/* a n8n y el resto a Liferay; así la página y el chat comparten el mismo dominio y el navegador no bloquea las peticiones del chat. El HTTPS es indispensable, porque el navegador solo permite usar el micrófono en sitios seguros (MDN Web Docs, s.f.). La Figura 1 muestra cómo se conectan los componentes.
+@FIG Figura 1|Arquitectura del Despliegue en Amazon EC2|00-arquitectura.png|Elaboración propia.
+@H2 Tecnologías
+@P Las versiones de cada componente se fijaron en el archivo docker-compose.yml para que la instalación produzca siempre el mismo resultado. La Tabla 3 presenta los componentes y su función.
+@TABLE Tabla 3|Componentes del Sistema
+Componente | Versión | Función
+Liferay Portal CE | 7.4.3.112 GA112 | Portal web donde se publica la página (Liferay, s.f.)
+Portlet Turismo Puno | 1.0.0 (Java 8) | Módulo OSGi propio con la página y el chat
+n8n | 1.80.0 | Motor del asistente: webhook y base de conocimiento (n8n, s.f.-b)
+PostgreSQL | 15 | Base de datos de Liferay
+Caddy | 2.8.4 | Proxy inverso con HTTPS automático
+Docker Compose | 2.29.7 | Definición y arranque de los seis servicios (Docker, s.f.)
+Maven y bnd | 3.9.9 y 7.0.0 | Compilación del portlet y generación del manifiesto OSGi
+Web Speech API | Chrome y Edge | Reconocimiento y síntesis de voz en español (es-PE)
+@NOTE Elaboración propia.
+@END
+@H1 Manual de Instalación y Configuración
+@H2 Requisitos Previos
+@P La instalación completa toma alrededor de 30 minutos, de los cuales Liferay ocupa entre 5 y 10 en su primer arranque. La Tabla 4 enumera lo que se necesita antes de empezar.
+@TABLE Tabla 4|Requisitos para la Instalación
+Requisito | Uso
+Cuenta de AWS Academy con acceso al Learner Lab | Crear y administrar los recursos de AWS
+PC con Windows 10 u 11 | Ejecutar los comandos de despliegue
+Git para Windows (incluye Git Bash) | Ejecutar los scripts .sh
+Java 17 o superior | Compilar el portlet en la PC (opcional)
+AWS CLI versión 2 | Crear los recursos desde la terminal
+Google Chrome o Microsoft Edge | Probar la página y el asistente de voz
+Carpeta puno-turismo | Código fuente del proyecto
+@NOTE Docker no se instala en la PC; solo se ejecuta dentro de la instancia EC2.
+@END
+@H2 Paso 1: Iniciar el Learner Lab
+@N 1.	Ingresar al curso en AWS Academy y abrir Launch AWS Academy Learner Lab.
+@N 2.	Pulsar Start Lab y esperar a que el indicador junto a AWS cambie a verde. Cada sesión dura cuatro horas.
+@N 3.	Pulsar AWS para abrir la consola de administración en otra pestaña (Figura 2).
+@N 4.	Pulsar AWS Details y, junto a AWS CLI, elegir Show. Aparecen tres valores (aws_access_key_id, aws_secret_access_key y aws_session_token). Son credenciales temporales que vencen al terminar la sesión y no deben compartirse.
+@FIG Figura 2|Consola de AWS Abierta Desde el Learner Lab|15-consola-learner-lab.png|La cuenta usa el rol voclabs, propio del Learner Lab, en la región Norte de Virginia (us-east-1).
+@H2 Paso 2: Instalar y Configurar la AWS CLI
+@P La AWS CLI permite crear la infraestructura con comandos en lugar de hacerlo pantalla por pantalla en la consola, lo que reduce errores y deja un registro de lo que se hizo.
+@N 1.	Instalar la herramienta desde PowerShell con el comando winget install --id Amazon.AWSCLI -e.
+@N 2.	Crear la carpeta %USERPROFILE%\.aws y, dentro de ella, el archivo credentials (sin extensión) con el bloque copiado en el Paso 1.
+@N 3.	Crear en la misma carpeta el archivo config con la región por defecto:
+@CODE
+[default]
+region=us-east-1
+output=json
+@END
+@N 4.	Abrir Git Bash y comprobar la conexión con aws sts get-caller-identity. Si la respuesta muestra el número de cuenta y el rol voclabs, la configuración es correcta (Figura 3).
+@FIG Figura 3|Instalación y Verificación de la AWS CLI|11-aws-cli.png|El comando aws configure list muestra las claves enmascaradas; solo se ven los cuatro últimos caracteres.
+@H2 Paso 3: Preparar el Proyecto y Compilar el Portlet
+@P El proyecto se organiza en tres partes: el portlet Java, el flujo de n8n y los archivos de despliegue. La Tabla 5 describe cada carpeta.
+@TABLE Tabla 5|Estructura de la Carpeta del Proyecto
+Ruta | Contenido
+liferay-portlet/pom.xml | Configuración de Maven y del plugin bnd que genera el bundle OSGi
+liferay-portlet/src/main/java/.../PunoTurismoPortlet.java | Clase del portlet: lee la vista y le inserta la URL del webhook
+liferay-portlet/src/main/resources/puno/vista.html | Página del portal: HTML, CSS responsivo y JavaScript del chat y la voz
+n8n/chatbot-kb.js | Base de conocimiento del asistente, con 21 intenciones
+n8n/build-workflow.ps1 | Conversión del archivo anterior en el flujo puno-chatbot.json
+docker-compose.yml, Caddyfile, .env.example | Servicios, proxy HTTPS y variables de entorno
+deploy/aws/ | Scripts learner-lab.sh, user-data.sh e instalar.sh
+@NOTE Elaboración propia.
+@END
+@P La clase PunoTurismoPortlet extiende GenericPortlet y se registra en Liferay mediante la anotación @Component de OSGi. Cuando Liferay muestra el portlet, la clase carga vista.html desde el propio archivo .jar y reemplaza el marcador __CHAT_URL__ por /webhook/puno-chat. La vista usa media queries de CSS para pasar de tres columnas en escritorio a dos en tablet y a una en celular.
+@P Para compilar se ejecutan los siguientes comandos desde Git Bash:
+@CODE
+cd puno-turismo
+powershell -ExecutionPolicy Bypass -File n8n/build-workflow.ps1
+cd liferay-portlet
+./mvnw.cmd clean package
+@END
+@P El resultado es el archivo target/pe.edu.unaj.turismo.puno.portlet-1.0.0.jar. Este paso es opcional en la PC, porque el servidor vuelve a compilar el portlet al arrancar, pero sirve para detectar errores antes de subir el código (Figura 4).
+@FIG Figura 4|Estructura del Proyecto y Compilación del Portlet con Maven|10-compilacion-portlet.png|El manifiesto del archivo .jar solo importa el paquete javax.portlet, que Liferay ya incluye.
+@H2 Paso 4: Subir el Código a Amazon S3
+@P La instancia EC2 descarga el proyecto desde S3 al arrancar, así que primero hay que dejarlo ahí. El nombre de un bucket debe ser único en todo AWS; por eso se le agregó el número de cuenta.
+@CODE
+aws s3 mb s3://puno-turismo-125389507342
+tar -czf ../puno-turismo.tgz --exclude=./liferay-portlet/target .
+aws s3 cp ../puno-turismo.tgz s3://puno-turismo-125389507342/puno-turismo.tgz
+@END
+@P El archivo comprimido pesa unos 36 KB porque no incluye archivos compilados ni imágenes; las fotografías del portal se cargan desde Wikimedia Commons. La Figura 5 muestra la subida desde la terminal y la Figura 6, el resultado en la consola de S3.
+@FIG Figura 5|Creación del Bucket y Subida del Proyecto|12-subida-s3.png|Comandos ejecutados en Git Bash con la AWS CLI.
+@FIG Figura 6|Contenido del Bucket en la Consola de Amazon S3|24-aws-s3-bucket.png|Además del paquete del proyecto, el bucket guarda copias de docker-compose.yml y del flujo de n8n, que se usaron para aplicar correcciones sin volver a subir todo el proyecto.
+@H2 Paso 5: Crear la Instancia EC2, el Grupo de Seguridad y la IP Elástica
+@P El script deploy/aws/learner-lab.sh realiza en un solo paso lo que en la consola tomaría varias pantallas:
+@N 1.	Busca la imagen (AMI) más reciente de Amazon Linux 2023.
+@N 2.	Crea el grupo de seguridad puno-turismo-sg con los puertos 22 (SSH), 80 (HTTP), 443 (HTTPS) y 5678 (editor de n8n, solo para la IP de administración).
+@N 3.	Lanza una instancia t3.large con 30 GB de disco gp3, la llave vockey y el perfil LabInstanceProfile, que le da permiso para leer S3.
+@N 4.	Entrega a la instancia un script de inicio (user data) que instala Docker y Docker Compose, crea 4 GB de memoria de intercambio, descarga el proyecto de S3 y ejecuta instalar.sh.
+@CODE
+MI_IP=<ip-de-administracion>/32 bash deploy/aws/learner-lab.sh s3://puno-turismo-125389507342/puno-turismo.tgz
+@END
+@P En la primera sesión la instancia recibió la IP 98.92.13.199. Al reiniciar el laboratorio la dirección cambió y, con ella, el dominio del sitio. Para evitarlo se reservó una IP elástica y se asoció a la instancia:
+@CODE
+aws ec2 allocate-address --domain vpc
+aws ec2 associate-address --instance-id i-0f905a0105ecb0bca --allocation-id eipalloc-0545dcb707f020f56
+@END
+@P Desde entonces el sitio quedó fijo en https://32-201-178-204.sslip.io. El servicio sslip.io convierte cualquier IP en un nombre de dominio, lo que permite obtener un certificado HTTPS sin comprar un dominio propio. La Figura 7 muestra la salida de estos comandos. En la consola de EC2 se comprueba el resultado: la lista de instancias (Figura 8), el detalle de la instancia (Figura 9), las reglas del grupo de seguridad (Figura 10) y la IP elástica (Figura 11).
+@FIG Figura 7|Creación de la Instancia y Asociación de la IP Elástica|13-creacion-ec2.png|La primera parte es la salida del script en la sesión inicial; la segunda corresponde a la reserva de la IP fija.
+@FIG Figura 8|Instancias EC2 en la Consola de AWS|20-aws-ec2-instancias.png|La instancia puno-turismo aparece en ejecución y con tres de tres comprobaciones de estado superadas.
+@FIG Figura 9|Detalle de la Instancia puno-turismo|21-aws-ec2-detalle.png|Se observan el tipo t3.large, la IP elástica 32.201.178.204 y el rol de IAM LabRole.
+@FIG Figura 10|Reglas de Entrada del Grupo de Seguridad puno-turismo-sg|22-aws-security-group.png|Solo se abren los cuatro puertos que usa el sistema.
+@FIG Figura 11|IP Elástica Asignada a la Instancia|23-aws-ip-elastica.png|La dirección 32.201.178.204 se conserva aunque el Learner Lab apague la instancia.
+@H2 Paso 6: Verificar los Servicios de Docker Compose
+@P El archivo docker-compose.yml define seis servicios. Dos son tareas que se ejecutan una vez y terminan; los otros cuatro permanecen encendidos, como se detalla en la Tabla 6.
+@TABLE Tabla 6|Servicios Definidos en Docker Compose
+Servicio | Imagen | Tipo | Espera a | Función
+portlet-builder | maven:3.9.9-eclipse-temurin-17 | Tarea | — | Compila el portlet y lo deja en la carpeta deploy de Liferay
+db | postgres:15-alpine | Permanente | — | Base de datos lportal
+liferay | liferay/portal:7.4.3.112-ga112 | Permanente | db y portlet-builder | Portal web
+n8n-import | n8nio/n8n:1.80.0 | Tarea | — | Importa y activa el flujo del asistente
+n8n | n8nio/n8n:1.80.0 | Permanente | n8n-import | Webhook del chatbot y editor web
+proxy | caddy:2.8.4-alpine | Permanente | liferay y n8n | HTTPS y reparto de rutas
+@NOTE Los datos se guardan en volúmenes de Docker, por lo que se conservan cuando la instancia se apaga.
+@END
+@P Para comprobar el estado se ejecutaron los siguientes comandos en la instancia mediante AWS Systems Manager:
+@CODE
+docker compose ps
+docker compose logs liferay | grep "STARTED pe.edu"
+docker compose logs proxy | grep certificate
+docker compose exec n8n n8n list:workflow
+@END
+@P La instalación es correcta cuando los cuatro servicios permanentes están en ejecución, el portlet aparece como STARTED y Caddy informa que obtuvo el certificado (certificate obtained successfully), como se ve en la Figura 12.
+@FIG Figura 12|Verificación de los Servicios en la Instancia EC2|14-verificacion-servicios.png|Comandos enviados con AWS Systems Manager Run Command.
+@H2 Paso 7: Configurar Liferay
+@N 1.	Abrir https://32-201-178-204.sslip.io/c/portal/login e ingresar con el usuario administrador test@liferay.com (Figura 13). En el primer ingreso Liferay obliga a cambiar la contraseña inicial; se definió la contraseña admin.
+@N 2.	Con la sesión iniciada aparecen la barra de control y el menú lateral del sitio (Figura 14).
+@N 3.	En Generador del sitio, opción Páginas del sitio web, se creó la página Turismo Puno de tipo widget, con una sola columna, y se colocó en primer lugar para que sea la portada (Figura 15).
+@N 4.	En esa página, el botón Añadir (+) abre el panel de widgets. Al buscar Turismo aparece el portlet en la categoría Ejemplo; se arrastra a la columna y se publica (Figura 16). En la figura aparece atenuado porque ya está colocado y no admite una segunda instancia.
+@N 5.	En Panel de control, opción Usuarios y organizaciones, se revisa la cuenta de administración (Figura 17).
+@P La página y el widget también pueden crearse sin la interfaz, mediante la API JSON de Liferay (servicios layout/add-layout y layout/update-layout); así se hizo durante el despliegue.
+@FIG Figura 13|Inicio de Sesión en Liferay|03-login-liferay.png|Formulario de acceso del portal.
+@FIG Figura 14|Portal con la Sesión de Administrador Iniciada|40-liferay-admin-inicio.png|A la izquierda se ve el menú del sitio y arriba, la barra de control de Liferay.
+@FIG Figura 15|Páginas del Sitio Web en el Generador del Sitio|41-liferay-paginas.png|Turismo Puno es una página de widget y ocupa el primer lugar en el orden.
+@FIG Figura 16|Panel Añadir con el Widget Turismo Puno|43-liferay-widget.png|El widget se registra en la categoría Ejemplo (category.sample).
+@FIG Figura 17|Usuarios del Portal en el Panel de Control|42-liferay-usuarios.png|El usuario test es el administrador predeterminado de Liferay.
+@H2 Paso 8: Configurar n8n
+@N 1.	Abrir el editor en http://32.201.178.204:5678. La primera vez n8n pide crear la cuenta de propietario (correo, nombre y una contraseña de al menos ocho caracteres con un número y una mayúscula). En los ingresos siguientes muestra el formulario de acceso (Figura 18).
+@N 2.	En Overview aparece el flujo Asistente Turismo Puno (chat + voz). No es necesario crearlo a mano: el servicio n8n-import lo importa y lo activa al arrancar (Figura 19).
+@N 3.	Al abrir el flujo se ven sus tres nodos y el interruptor Active encendido (Figura 20).
+@N 4.	El nodo Webhook Chat recibe peticiones POST en la ruta puno-chat y delega la respuesta al nodo Responder (n8n, s.f.-b). La opción Allowed Origins se dejó con el valor * para las pruebas (Figura 21).
+@N 5.	El nodo Base de conocimiento Puno es un nodo Code escrito en JavaScript (n8n, s.f.-a). Normaliza el texto (minúsculas, sin tildes ni signos), lo compara con 21 intenciones, entre ellas Uros, Taquile, Candelaria, comida, clima, mal de altura, cómo llegar y emergencias, y arma la respuesta. También genera un campo speech, sin viñetas ni negritas, que el navegador lee en voz alta (Figura 22).
+@N 6.	El nodo Responder devuelve al navegador el resultado del nodo anterior.
+@N 7.	En la pestaña Executions queda registrada cada pregunta que llega al asistente, con su tiempo de respuesta (Figura 23). Al abrir una ejecución se ven los datos que pasan por cada nodo (Figura 24).
+@P Para modificar las respuestas se edita n8n/chatbot-kb.js, se ejecuta build-workflow.ps1 y se vuelve a importar el flujo con el comando docker compose up -d --force-recreate n8n-import n8n.
+@FIG Figura 18|Inicio de Sesión en el Editor de n8n|04-n8n-login.png|El puerto 5678 solo acepta conexiones desde la IP de administración.
+@FIG Figura 19|Lista de Flujos de Trabajo en n8n|30-n8n-workflows.png|El flujo aparece con el estado Active.
+@FIG Figura 20|Flujo del Asistente en el Editor de n8n|31-n8n-flujo.png|Secuencia de nodos: Webhook Chat, Base de conocimiento Puno y Responder.
+@FIG Figura 21|Configuración del Nodo Webhook Chat|32-n8n-nodo-webhook.png|Método POST, ruta puno-chat y respuesta delegada al nodo Respond to Webhook.
+@FIG Figura 22|Código del Nodo Base de Conocimiento Puno|33-n8n-nodo-codigo.png|Primeras líneas del código: lectura del mensaje y normalización del texto.
+@FIG Figura 23|Historial de Ejecuciones del Asistente|34-n8n-ejecuciones.png|Todas las ejecuciones terminaron con éxito, en menos de 0,2 segundos.
+@FIG Figura 24|Datos de una Ejecución en el Nodo Responder|35-n8n-ejecucion-datos.png|A la izquierda está la entrada con la intención detectada (comida); a la derecha, la respuesta que recibe el navegador.
+@H2 Paso 9: Probar el Sitio, el Chatbot y el Diseño Responsivo
+@P Al abrir https://32-201-178-204.sslip.io sin iniciar sesión se muestra la portada del portal (Figura 25). La página completa incluye destinos, la Festividad de la Candelaria, gastronomía, itinerarios y datos prácticos (Figura 26).
+@P El botón amarillo de la esquina inferior derecha abre el chat de Qori. Se puede escribir una pregunta, pulsar una de las sugerencias o usar el enlace Preguntar al asistente de cada destino (Figura 27). Las pruebas realizadas contra el servidor se resumen en la Tabla 7.
+@TABLE Tabla 7|Pruebas del Asistente
+Pregunta | Intención detectada | Resultado
+Hola | saludo | Correcto
+¿Qué hay en las islas de los Uros? | uros | Correcto, después de corregir el puntaje de la palabra islas
+¿Cuándo es la Candelaria? | candelaria | Correcto
+¿Qué comer en Puno? | comida | Correcto
+¿Cómo es dormir en Amantaní? | amantani | Correcto
+Itinerario de 3 días | itinerario_3 | Correcto
+Teléfonos de emergencia | emergencia | Correcto
+@NOTE Peticiones enviadas al webhook https://32-201-178-204.sslip.io/webhook/puno-chat el 19 de noviembre de 2026.
+@END
+@P Para probar la voz se usa Chrome o Edge. El botón del micrófono pide permiso la primera vez; mientras escucha se pone rojo y, al terminar de hablar, el texto se envía solo y Qori lee la respuesta en voz alta con una voz en español. El ícono del parlante, en la cabecera del chat, silencia las respuestas habladas. Firefox no ofrece reconocimiento de voz, por lo que en ese navegador el chat funciona solo por escrito.
+@P El diseño responsivo se comprobó en tres anchos de pantalla: 390 píxeles (celular), 820 píxeles (tablet) y 1440 píxeles (escritorio). En el celular, las tarjetas pasan a una sola columna, el menú superior se oculta y el chat ocupa casi todo el ancho (Figuras 28 a 31).
+@FIG Figura 25|Portada del Portal en Escritorio|01-portada.png|Vista pública, sin sesión iniciada.
+@FIG Figura 26|Página Completa del Portal|02-pagina-completa.png|Captura de la página entera a 1440 píxeles de ancho.
+@FIG Figura 27|Conversación con el Asistente Qori|05-chat-asistente.png|Respuestas reales del flujo de n8n en AWS. Las preguntas se enviaron de forma automatizada desde la vista del portlet abierta en Microsoft Edge.
+@FIG Figura 28|Portada en un Celular (390 Píxeles)|50-movil-portada.png|El título y los botones se reacomodan para pantallas angostas.
+@FIG Figura 29|Sección de Destinos en un Celular|51-movil-destinos.png|Las tarjetas se muestran en una sola columna.
+@FIG Figura 30|Asistente Qori en un Celular|53-movil-chat.png|El panel del chat se ajusta al ancho de la pantalla.
+@FIG Figura 31|Portal en una Tablet (820 Píxeles)|54-tablet.png|Las tarjetas de destinos se muestran en dos columnas.
+@H1 Problemas Encontrados y Soluciones
+@P Durante la instalación aparecieron siete problemas. Todos se corrigieron en el código o en la configuración, de modo que una instalación nueva ya no los repite. La Tabla 8 los resume.
+@TABLE Tabla 8|Problemas Encontrados Durante el Despliegue
+Problema | Causa | Solución
+n8n no importaba el flujo (workflows.map is not a function) | El comando de importación espera una lista y el archivo tenía un solo objeto | El generador escribe el flujo dentro de una lista
+Liferay respondía con error 500 | El dominio sslip.io no figuraba entre los hosts válidos de Liferay | Se añadió la variable LIFERAY_VIRTUAL_PERIOD_HOSTS_PERIOD_VALID_PERIOD_HOSTS
+Liferay no instalaba el archivo .jar (Unable to write) | La carpeta deploy pertenecía a root y Liferay se ejecuta con el usuario 1000 | El compilador cambia el propietario de la carpeta con chown 1000:1000
+El portlet no iniciaba (requisito osgi.ee JavaSE 11) | La imagen de Liferay 7.4 GA112 usa Java 8 | El portlet se compila para Java 8
+No se podía iniciar sesión en Liferay | El primer ingreso exige cambiar la contraseña inicial | Se completó el cambio y se fijó la contraseña admin
+El dominio cambiaba en cada sesión del laboratorio | Al apagarse, la instancia pierde su IP pública | Se asoció una IP elástica
+¿Qué hay en las islas de los Uros? se clasificaba como lago Titicaca | La palabra islas sumaba dos veces en la intención general | Se retiró la clave duplicada y se volvió a probar
+@NOTE Elaboración propia.
+@END
+@H1 Operación y Accesos
+@P La página es pública; la administración de Liferay y el editor de n8n piden usuario y contraseña. Las direcciones del sistema se presentan en la Tabla 9.
+@TABLE Tabla 9|Direcciones y Accesos del Sistema
+Servicio | Dirección | Acceso
+Portal web | https://32-201-178-204.sslip.io | Público
+Administración de Liferay | https://32-201-178-204.sslip.io/c/portal/login | test@liferay.com / admin
+Editor de n8n | http://32.201.178.204:5678 | Cuenta de propietario creada en el Paso 8
+Webhook del asistente | https://32-201-178-204.sslip.io/webhook/puno-chat | Público (solo POST)
+@NOTE La contraseña admin es débil y se usa solo para la evaluación; debe cambiarse después.
+@END
+@P Cada vez que se inicia una nueva sesión del Learner Lab se deben seguir estos pasos:
+@N 1.	Pulsar Start Lab. La instancia se enciende sola o desde la consola de EC2; los datos de Liferay y n8n se conservan en sus volúmenes.
+@N 2.	Copiar las credenciales nuevas de AWS Details al archivo credentials, porque las anteriores vencen.
+@N 3.	Si cambió la IP de la PC desde la que se administra, actualizar la regla del puerto 5678 en el grupo de seguridad.
+@N 4.	No usar la opción Reset del Learner Lab, porque elimina todos los recursos.
+@H1 Conclusiones
+@P El portal turístico de Puno quedó publicado en AWS con HTTPS, una dirección fija y un asistente que responde por texto y por voz. Los cuatro servicios permanentes funcionan en una sola instancia t3.large, y el flujo de n8n respondió todas las pruebas en menos de 0,2 segundos.
+@P Separar la página (Liferay) de la lógica del asistente (n8n) resultó práctico: las respuestas del chatbot se corrigieron varias veces sin modificar ni recompilar el portlet. Del mismo modo, Docker Compose permitió reinstalar servicios completos con un solo comando cuando algo fallaba.
+@P El Learner Lab impone dos límites que conviene tener en cuenta: las sesiones duran cuatro horas y las credenciales cambian en cada una. La IP elástica y los volúmenes de Docker resolvieron la parte más delicada, que era perder el dominio y los datos. Como mejora futura, el asistente podría conectarse a un modelo de lenguaje para atender las preguntas que hoy quedan fuera de sus 21 intenciones.
+@PB
+@H1 Referencias
+@REF Amazon Web Services. (s.f.-a). *AWS Academy*. Recuperado el 19 de noviembre de 2026, de https://aws.amazon.com/es/training/awsacademy/
+@REF Amazon Web Services. (s.f.-b). *AWS Systems Manager Run Command*. Recuperado el 19 de noviembre de 2026, de https://docs.aws.amazon.com/es_es/systems-manager/latest/userguide/run-command.html
+@REF Amazon Web Services. (s.f.-c). *Direcciones IP elásticas*. Recuperado el 19 de noviembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html
+@REF Amazon Web Services. (s.f.-d). *¿Qué es Amazon EC2?* Recuperado el 19 de noviembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/concepts.html
+@REF Amazon Web Services. (s.f.-e). *¿Qué es Amazon S3?* Recuperado el 19 de noviembre de 2026, de https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html
+@REF Amazon Web Services. (s.f.-f). *Seis ventajas de la computación en la nube*. Recuperado el 19 de noviembre de 2026, de https://docs.aws.amazon.com/es_es/whitepapers/latest/aws-overview/six-advantages-of-cloud-computing.html
+@REF Caddy. (s.f.). *Automatic HTTPS*. Recuperado el 19 de noviembre de 2026, de https://caddyserver.com/docs/automatic-https
+@REF Docker. (s.f.). *Docker Compose*. Recuperado el 19 de noviembre de 2026, de https://docs.docker.com/compose/
+@REF Liferay. (s.f.). *Liferay Learn*. Recuperado el 19 de noviembre de 2026, de https://learn.liferay.com/
+@REF MDN Web Docs. (s.f.). *API Web de Voz*. Mozilla. Recuperado el 19 de noviembre de 2026, de https://developer.mozilla.org/es/docs/Web/API/Web_Speech_API
+@REF Mell, P., & Grance, T. (2011). *The NIST definition of cloud computing* (Special Publication 800-145). National Institute of Standards and Technology. https://doi.org/10.6028/NIST.SP.800-145
+@REF n8n. (s.f.-a). *Using the Code node*. Recuperado el 19 de noviembre de 2026, de https://docs.n8n.io/code/code-node/
+@REF n8n. (s.f.-b). *Webhook*. Recuperado el 19 de noviembre de 2026, de https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/

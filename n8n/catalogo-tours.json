@@ -1,0 +1,56 @@
+[
+  {
+    "id": "uros",
+    "nombre": "Islas flotantes de los Uros",
+    "duracion": "Medio día (3 h)",
+    "precio": 45,
+    "incluye": ["Bote ida y vuelta", "Guía local", "Ingreso a las islas"],
+    "salida": "8:00 a. m. desde el puerto de Puno",
+    "imagen": "https://commons.wikimedia.org/wiki/Special:FilePath/Islas%20flotantes%20de%20los%20Uros,%20Lago%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2025.JPG?width=800"
+  },
+  {
+    "id": "uros-taquile",
+    "nombre": "Uros y Taquile",
+    "duracion": "Día completo (9 h)",
+    "precio": 120,
+    "incluye": ["Bote", "Guía bilingüe", "Almuerzo de trucha", "Ingresos"],
+    "salida": "7:00 a. m. desde el puerto de Puno",
+    "imagen": "https://commons.wikimedia.org/wiki/Special:FilePath/Peru%20Isla%20Taquile.jpg?width=800"
+  },
+  {
+    "id": "amantani",
+    "nombre": "Uros, Amantaní y Taquile",
+    "duracion": "2 días y 1 noche",
+    "precio": 260,
+    "incluye": ["Bote", "Guía", "Noche en casa de familia", "4 comidas", "Ingresos"],
+    "salida": "7:00 a. m. desde el puerto de Puno",
+    "imagen": "https://commons.wikimedia.org/wiki/Special:FilePath/Amantani%20Island%20Sunset,%20Lake%20Titicaca%20(8297324766).jpg?width=800"
+  },
+  {
+    "id": "sillustani",
+    "nombre": "Chullpas de Sillustani",
+    "duracion": "Medio día (4 h)",
+    "precio": 65,
+    "incluye": ["Transporte", "Guía", "Ingreso al complejo"],
+    "salida": "2:30 p. m. desde tu hotel",
+    "imagen": "https://commons.wikimedia.org/wiki/Special:FilePath/Sillustani,%20Per%C3%BA,%202015-08-01,%20DD%2084.JPG?width=800"
+  },
+  {
+    "id": "ruta-sur",
+    "nombre": "Ruta sur: Chucuito, Juli y Pomata",
+    "duracion": "Día completo (8 h)",
+    "precio": 95,
+    "incluye": ["Transporte", "Guía", "Ingresos a templos"],
+    "salida": "8:00 a. m. desde tu hotel",
+    "imagen": ""
+  },
+  {
+    "id": "city",
+    "nombre": "City tour y mirador Kuntur Wasi",
+    "duracion": "Medio día (3 h)",
+    "precio": 40,
+    "incluye": ["Transporte", "Guía", "Catedral y Plaza de Armas"],
+    "salida": "9:00 a. m. desde tu hotel",
+    "imagen": "https://commons.wikimedia.org/wiki/Special:FilePath/Vista%20de%20Puno%20y%20el%20Titicaca,%20Per%C3%BA,%202015-08-01,%20DD%2053-54%20PAN.JPG?width=800"
+  }
+]

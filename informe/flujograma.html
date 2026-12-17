@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Flujograma Turismo Puno en AWS</title>
+<style>
+  html,body{margin:0;background:#fff}
+  svg{display:block;font-family:"Segoe UI",Arial,sans-serif}
+</style></head>
+<body>
+<svg id="d" xmlns="http://www.w3.org/2000/svg" width="1400" height="1510" viewBox="0 0 1400 1510"></svg>
+<script>
+const svg = document.getElementById('d');
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent = svg) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+function text(x, y, s, o = {}) { const t = el('text', { x, y, 'font-size': o.size || 13, 'font-weight': o.bold ? 700 : 400, fill: o.fill || '#263238', 'text-anchor': o.anchor || 'middle' }); t.textContent = s; return t; }
+
+const C = {
+  user:  ['#1e5aa8', '#e8f0fb'], net: ['#6a3fc9', '#f1ebfd'], ec2: ['#c25e00', '#fff3e6'],
+  s3:    ['#2e7d32', '#e9f5ea'], cont: ['#455a64', '#eef2f4'], n8n: ['#c2185b', '#fde8ef'],
+  lr:    ['#0b5cad', '#e6f0fa'], log: ['#5d4037', '#f5efe9']
+};
+const defs = el('defs', {});
+const mk = el('marker', { id: 'flecha', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+el('path', { d: 'M0 0L10 5L0 10z', fill: '#455a64' }, mk);
+
+function box(x, y, w, h, kind, title, lines = []) {
+  const [st, fi] = C[kind];
+  el('rect', { x, y, width: w, height: h, rx: 10, fill: fi, stroke: st, 'stroke-width': 2 });
+  const total = 1 + lines.length, lh = 17, y0 = y + h / 2 - (total - 1) * lh / 2 + 5;
+  text(x + w / 2, y0, title, { bold: true, size: 15, fill: st });
+  lines.forEach((l, i) => text(x + w / 2, y0 + lh * (i + 1), l, { size: 12.5 }));
+}
+function arrow(pts, label, lx, ly, o = {}) {
+  el('path', { d: 'M' + pts.map(p => p.join(' ')).join(' L'), fill: 'none', stroke: '#455a64', 'stroke-width': 1.8,
+    'stroke-dasharray': o.dash ? '6 5' : 'none', 'marker-end': 'url(#flecha)' });
+  if (label) {
+    const t = text(lx, ly, label, { size: 12, bold: true, fill: '#37474f', anchor: o.anchor || 'middle' });
+    const b = t.getBBox(); const r = el('rect', { x: b.x - 4, y: b.y - 1, width: b.width + 8, height: b.height + 2, fill: '#fff', rx: 3 });
+    svg.insertBefore(r, t);
+  }
+}
+function band(y, h, title) {
+  el('rect', { x: 20, y, width: 1360, height: h, rx: 14, fill: '#fafbfc', stroke: '#cfd8dc', 'stroke-width': 1.5 });
+  text(40, y + 30, title, { bold: true, size: 18, anchor: 'start', fill: '#102a43' });
+}
+
+// ---------- Título ----------
+text(700, 44, 'Flujograma del sistema Turismo Puno en AWS', { bold: true, size: 26, fill: '#102a43' });
+text(700, 70, 'Cómo se enlazan la PC, Amazon S3, la instancia EC2, Liferay y n8n', { size: 15, fill: '#546e7a' });
+
+// ---------- 1. Despliegue ----------
+band(90, 410, '1. Despliegue (se ejecuta una sola vez)');
+box(40, 140, 230, 80, 'user', 'PC del estudiante', ['Windows · Git Bash', 'AWS CLI']);
+box(360, 140, 260, 80, 's3', 'Amazon S3', ['bucket puno-turismo-125389507342', 'puno-turismo.tgz (código)']);
+arrow([[270, 180], [358, 180]], '① aws s3 cp', 314, 168);
+
+box(40, 280, 230, 80, 'user', 'learner-lab.sh', ['script con la AWS CLI', 'credenciales del Learner Lab']);
+arrow([[155, 220], [155, 278]], '②', 172, 254, { anchor: 'start' });
+box(360, 280, 230, 80, 'net', 'Grupo de seguridad', ['puno-turismo-sg', 'puertos 22 · 80 · 443 · 5678']);
+arrow([[270, 320], [358, 320]], '③ crea', 314, 308);
+box(680, 280, 230, 80, 'ec2', 'Amazon EC2 t3.large', ['Amazon Linux 2023', 'rol LabRole · llave vockey']);
+arrow([[590, 320], [678, 320]], '④ lanza', 634, 308);
+box(1000, 280, 340, 80, 'ec2', 'user-data (al arrancar)', ['instala Docker y Docker Compose', 'crea 4 GB de memoria swap']);
+arrow([[910, 320], [998, 320]], '⑤', 954, 308);
+
+box(1000, 405, 340, 70, 'ec2', 'Descarga el código desde S3', ['aws s3 cp (permiso del rol LabRole)']);
+arrow([[1170, 360], [1170, 403]], '⑥', 1186, 388, { anchor: 'start' });
+arrow([[620, 165], [1370, 165], [1370, 440], [1342, 440]], 'código del proyecto', 1290, 154, { dash: true });
+box(680, 405, 230, 70, 'ec2', 'instalar.sh', ['crea .env y el dominio', 'docker compose up -d']);
+arrow([[1000, 440], [912, 440]], '⑦', 956, 428);
+box(360, 405, 230, 70, 'net', 'IP elástica', ['32.201.178.204', 'asociada a la EC2']);
+arrow([[475, 405], [475, 385], [760, 385], [760, 362]], '⑧ asocia', 620, 380);
+box(40, 405, 230, 70, 'net', "Let's Encrypt", ['certificado HTTPS para', '32-201-178-204.sslip.io']);
+arrow([[795, 475], [795, 490], [155, 490], [155, 477]], '⑨ Caddy obtiene el certificado', 470, 494);
+
+// ---------- 2. Funcionamiento ----------
+band(520, 730, '2. Funcionamiento (cada vez que alguien abre la página)');
+box(40, 570, 230, 80, 'user', 'Visitante', ['navegador Chrome o Edge', 'PC o celular']);
+box(360, 570, 230, 80, 'net', 'DNS sslip.io', ['32-201-178-204.sslip.io', '→ 32.201.178.204']);
+box(680, 570, 230, 80, 'net', 'IP elástica', ['32.201.178.204']);
+box(1000, 570, 340, 80, 'net', 'Grupo de seguridad', ['deja pasar 80 y 443 (HTTPS)', 'a cualquier visitante']);
+arrow([[270, 610], [358, 610]], 'HTTPS', 314, 598);
+arrow([[590, 610], [678, 610]], '', 0, 0);
+arrow([[910, 610], [998, 610]], '', 0, 0);
+
+el('rect', { x: 40, y: 680, width: 1320, height: 430, rx: 12, fill: '#fffaf3', stroke: C.ec2[0], 'stroke-width': 2.2, 'stroke-dasharray': '8 5' });
+text(60, 1100, 'Instancia EC2 puno-turismo · Docker Compose', { bold: true, size: 15, anchor: 'start', fill: C.ec2[0] });
+
+box(560, 725, 280, 70, 'cont', 'Caddy (proxy HTTPS)', ['recibe todo y reparte las rutas']);
+arrow([[1170, 650], [1170, 712], [700, 712], [700, 723]], '', 0, 0);
+
+box(80, 850, 300, 85, 'lr', 'Liferay 7.4 (Java)', ['portlet Turismo Puno', 'página + chat + voz']);
+arrow([[620, 795], [620, 822], [230, 822], [230, 848]], '/  (página)', 425, 815);
+box(80, 1010, 300, 70, 'cont', 'PostgreSQL 15', ['datos del portal']);
+arrow([[230, 935], [230, 1008]], 'JDBC', 246, 975, { anchor: 'start' });
+box(440, 1010, 270, 70, 'cont', 'portlet-builder (Maven)', ['compila el .jar al arrancar']);
+arrow([[575, 1010], [575, 892], [382, 892]], 'deploy .jar', 520, 900);
+
+el('rect', { x: 760, y: 840, width: 580, height: 145, rx: 12, fill: C.n8n[1], stroke: C.n8n[0], 'stroke-width': 2 });
+text(780, 864, 'n8n · asistente Qori (flujo activo)', { bold: true, size: 15, anchor: 'start', fill: C.n8n[0] });
+box(780, 885, 160, 80, 'n8n', 'Webhook', ['POST', '/webhook/puno-chat']);
+box(970, 885, 175, 80, 'n8n', 'Code', ['base de conocimiento', '21 intenciones']);
+box(1175, 885, 150, 80, 'n8n', 'Responder', ['JSON reply', '+ speech']);
+arrow([[940, 925], [968, 925]], '', 0, 0);
+arrow([[1145, 925], [1173, 925]], '', 0, 0);
+arrow([[780, 795], [780, 815], [860, 815], [860, 838]], '/webhook/*', 900, 812, { anchor: 'start' });
+box(960, 1020, 260, 60, 'cont', 'volumen n8n_data', ['flujo y ejecuciones guardados']);
+arrow([[1090, 985], [1090, 1018]], '', 0, 0);
+arrow([[560, 760], [155, 760], [155, 652]], 'respuesta: página HTML o JSON del chat', 360, 752, { dash: true });
+
+el('rect', { x: 40, y: 1125, width: 1320, height: 112, rx: 10, fill: '#ffffff', stroke: '#b0bec5' });
+text(60, 1150, 'Recorrido de una consulta al chatbot', { bold: true, size: 15, anchor: 'start', fill: '#102a43' });
+text(60, 1176, '1) El visitante abre la página: Caddy la pide a Liferay y la devuelve con el chat.   2) Escribe o habla: el navegador convierte la voz en texto (Web Speech API).', { anchor: 'start', size: 13 });
+text(60, 1199, '3) El chat envía POST /webhook/puno-chat a Caddy, que lo pasa a n8n.   4) El nodo Code detecta la intención y el nodo Responder devuelve JSON {reply, speech}.', { anchor: 'start', size: 13 });
+text(60, 1222, '5) La página muestra la respuesta y la lee en voz alta. Cada consulta queda registrada en n8n → Executions.', { anchor: 'start', size: 13 });
+
+// ---------- 3. Administración ----------
+band(1270, 225, '3. Administración y mantenimiento');
+box(40, 1315, 230, 80, 'user', 'Administrador', ['PC con IP autorizada']);
+box(360, 1315, 260, 80, 'n8n', 'Editor de n8n', ['http://32.201.178.204:5678', 'solo la IP autorizada']);
+arrow([[270, 1355], [358, 1355]], 'puerto 5678', 314, 1343);
+box(680, 1315, 230, 80, 'user', 'AWS CLI', ['credenciales del lab']);
+box(1000, 1315, 340, 80, 'log', 'AWS Systems Manager', ['Run Command: ejecuta', 'docker compose en la EC2 sin SSH']);
+arrow([[910, 1355], [998, 1355]], 'send-command', 954, 1343);
+arrow([[155, 1395], [155, 1412], [795, 1412], [795, 1397]], 'aws ec2 / s3 / ssm', 470, 1416);
+box(40, 1430, 1300, 50, 'log', 'AWS CloudTrail: registra cada acción (RunInstances, CreateBucket, AllocateAddress, SendCommand…) en Historial de eventos', []);
+</script>
+</body></html>

@@ -1,0 +1,17 @@
+# SITE_ADDRESS = ":80" en local, o "1-2-3-4.sslip.io" en AWS (HTTPS automatico con Let's Encrypt)
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# Webhooks del asistente (n8n): mismo dominio que la pagina, sin problemas de CORS
+	handle /webhook/* {
+		reverse_proxy n8n:5678
+	}
+	handle /webhook-test/* {
+		reverse_proxy n8n:5678
+	}
+
+	# Todo lo demas va al portal Liferay
+	handle {
+		reverse_proxy liferay:8080
+	}
+}

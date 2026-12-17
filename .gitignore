@@ -1,0 +1,14 @@
+# Secretos y archivos locales
+.env
+*.pem
+*.tgz
+*.tmp
+ssm-params.json
+
+# Compilados
+liferay-portlet/target/
+
+# Temporales de Word / IDE
+informe/~$*
+~$*
+.idea/

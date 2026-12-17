@@ -1,0 +1,144 @@
+name: puno-turismo
+
+# Arquitectura:
+#   navegador --> Caddy (80/443) --> /webhook/*  --> n8n (asistente chat + voz)
+#                                \-> todo lo demas --> Liferay (portal Java) --> PostgreSQL
+#   portlet-builder compila el portlet Java con Maven y lo deja en la carpeta deploy de Liferay.
+
+services:
+
+  # 1) Compila el portlet Java (Maven + bnd) y lo copia al volumen de deploy
+  portlet-builder:
+    image: maven:3.9.9-eclipse-temurin-17
+    working_dir: /src
+    command: ["sh", "-c", "mvn -q -B clean package -DskipTests && cp target/*.jar /deploy/ && chown -R 1000:1000 /deploy && echo 'Portlet compilado OK'"]
+    # chown 1000 = usuario "liferay" del contenedor de Liferay (si no, no puede desplegar el jar)
+    volumes:
+      - ./liferay-portlet:/src
+      - maven_cache:/root/.m2
+      - liferay_deploy:/deploy
+
+  # 2) Base de datos de Liferay
+  db:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lportal
+      POSTGRES_USER: liferay
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-liferay123}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U liferay -d lportal"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # 3) Portal Liferay (Java)
+  liferay:
+    image: liferay/portal:7.4.3.112-ga112
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      portlet-builder:
+        condition: service_completed_successfully
+    environment:
+      LIFERAY_JVM_OPTS: ${LIFERAY_JVM_OPTS:--Xms1g -Xmx3g}
+      LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_DRIVER_UPPERCASEC_LASS_UPPERCASEN_AME: org.postgresql.Driver
+      LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_URL: jdbc:postgresql://db:5432/lportal
+      LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_USERNAME: liferay
+      LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_PASSWORD: ${POSTGRES_PASSWORD:-liferay123}
+      LIFERAY_SETUP_PERIOD_WIZARD_PERIOD_ENABLED: "false"
+      LIFERAY_TERMS_PERIOD_OF_PERIOD_USE_PERIOD_REQUIRED: "false"
+      LIFERAY_USERS_PERIOD_REMINDER_PERIOD_QUERIES_PERIOD_ENABLED: "false"
+      LIFERAY_COMPANY_PERIOD_DEFAULT_PERIOD_LOCALE: es_ES
+      LIFERAY_COMPANY_PERIOD_DEFAULT_PERIOD_TIME_PERIOD_ZONE: America/Lima
+      LIFERAY_COMPANY_PERIOD_DEFAULT_PERIOD_NAME: Turismo Puno
+      # Registro de usuarios (Ingresar / Registrarse en el portal)
+      LIFERAY_COMPANY_PERIOD_SECURITY_PERIOD_STRANGERS: "true"
+      LIFERAY_COMPANY_PERIOD_SECURITY_PERIOD_STRANGERS_PERIOD_VERIFY: "false"
+      LIFERAY_LOGIN_PERIOD_CREATE_PERIOD_ACCOUNT_PERIOD_ALLOW_PERIOD_CUSTOM_PERIOD_PASSWORD: "true"      # Liferay esta detras del proxy Caddy
+      LIFERAY_WEB_PERIOD_SERVER_PERIOD_PROTOCOL: ${LIFERAY_PROTOCOL:-http}
+      LIFERAY_VIRTUAL_PERIOD_HOSTS_PERIOD_VALID_PERIOD_HOSTS: localhost,127.0.0.1,[::1],[0:0:0:0:0:0:0:1],${N8N_HOST:-localhost}
+      LIFERAY_WEB_PERIOD_SERVER_PERIOD_FORWARDED_PERIOD_HOST_PERIOD_ENABLED: "true"
+      LIFERAY_WEB_PERIOD_SERVER_PERIOD_FORWARDED_PERIOD_PORT_PERIOD_ENABLED: "true"
+      LIFERAY_WEB_PERIOD_SERVER_PERIOD_FORWARDED_PERIOD_PROTOCOL_PERIOD_ENABLED: "true"
+    volumes:
+      - liferay_data:/opt/liferay/data
+      - liferay_deploy:/mnt/liferay/deploy
+    ports:
+      - "8080:8080"   # acceso directo opcional (en AWS no abras este puerto)
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 600s
+
+  # 4) Importa y activa el flujo del asistente en n8n (se ejecuta y termina)
+  n8n-import:
+    image: n8nio/n8n:1.80.0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - n8n import:workflow --input=/workflows/puno-chatbot.json && n8n update:workflow --all --active=true
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-cambia-esta-clave-n8n}
+      GENERIC_TIMEZONE: America/Lima
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro
+
+  # 5) n8n: asistente de voz y chatbot
+  n8n:
+    image: n8nio/n8n:1.80.0
+    restart: unless-stopped
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-cambia-esta-clave-n8n}
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: "5678"
+      WEBHOOK_URL: ${PUBLIC_URL:-http://localhost}/
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      GENERIC_TIMEZONE: America/Lima
+      TZ: America/Lima
+      # Integraciones (los valores reales van en .env, nunca en el código)
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    ports:
+      - "5678:5678"   # editor de n8n (en AWS abre este puerto solo para tu IP)
+
+  # 6) Proxy con HTTPS automatico (necesario para usar el microfono en el navegador)
+  proxy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    depends_on:
+      - liferay
+      - n8n
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  maven_cache:
+  liferay_deploy:
+  liferay_data:
+  pg_data:
+  n8n_data:
+  caddy_data:
+  caddy_config:
