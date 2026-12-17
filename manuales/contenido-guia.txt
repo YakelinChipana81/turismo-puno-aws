@@ -1,0 +1,225 @@
+@H1 Guía Paso a Paso del Desarrollo del Portal Turístico de Puno en AWS
+@P Esta guía muestra, en orden, todo el proceso que seguimos para construir y publicar la tienda virtual Turismo Puno: desde el código en GitHub y la creación de cada recurso en la consola de Amazon Web Services (AWS) hasta la configuración de n8n y Liferay, la prueba de la tienda y las copias de seguridad.
+@P Las capturas son del sistema real. En cada una, los recuadros rojos numerados señalan dónde hacer clic o qué dato escribir, y debajo de la figura se explica cada número en el mismo orden. Los manuales de Instalación, Configuración y Uso amplían los detalles técnicos de cada parte.
+@TABLE Tabla 1|Etapas del Proyecto
+Etapa | Qué se hace | Dónde
+1 | Publicar el código del proyecto | GitHub
+2 | Ingresar a la consola de AWS | AWS Academy Learner Lab
+3 | Crear el bucket para los backups | Amazon S3
+4 | Revisar el grupo de seguridad (firewall) | Amazon EC2
+5 | Crear el servidor | Amazon EC2
+6 | Asignar una IP fija | Amazon EC2, IP elásticas
+7 | Conectarse al servidor y levantar los servicios | AWS Systems Manager
+8 | Configurar el asistente y los pagos | n8n
+9 | Publicar la tienda en el portal | Liferay
+10 | Probar la tienda como cliente | Navegador
+11 | Comprobar el backup automático | Terminal y Amazon S3
+@NOTE Elaboración propia.
+@END
+@H1 Etapa 1: Código del Proyecto en GitHub
+@P Todo el código se guardó en un repositorio público de GitHub, desde donde el servidor lo descarga (GitHub, s.f.).
+@FIG Figura 1|Repositorio del Proyecto en GitHub|guia/g01-github.png|Repositorio turismo-puno-aws de la cuenta YakelinChipana81.
+@N 1.	Nombre del repositorio: YakelinChipana81/turismo-puno-aws.
+@N 2.	Carpetas del proyecto: deploy (scripts de AWS), liferay-portlet (la tienda), manuales y n8n (flujos del asistente y los pagos).
+@N 3.	Botón Code: al pulsarlo aparece la dirección para descargar el proyecto con git clone.
+@H1 Etapa 2: Ingreso a la Consola de AWS
+@P En el curso de AWS Academy se abrió Módulos, Launch AWS Academy Learner Lab; se pulsó Start Lab y, cuando el círculo junto a AWS se puso verde, se hizo clic en AWS para abrir la consola (Amazon Web Services [AWS], s.f.-a).
+@FIG Figura 2|Consola de AWS|guia/g05-consola.png|Pantalla de inicio de la consola después de abrir el Learner Lab.
+@N 1.	Buscador de servicios: aquí se escribe S3, EC2 o Systems Manager para entrar a cada servicio.
+@N 2.	Región Estados Unidos (Norte de Virginia), us-east-1. Todos los recursos se crearon en esta región, la única habilitada en el Learner Lab.
+@N 3.	Usuario del laboratorio (voclabs). Confirma que se ingresó con la cuenta del curso.
+@H1 Etapa 3: Bucket de Amazon S3
+@P El bucket guarda las copias de seguridad diarias del sistema (AWS, s.f.-b). Se entró a S3 desde el buscador y se pulsó Crear bucket.
+@FIG Figura 3|Formulario Crear Bucket|guia/g03-s3-crear.png|Configuración general del bucket.
+@N 1.	Tipo de bucket: se dejó Uso general.
+@N 2.	Nombre del bucket: puno-turismo-125389507342. El número final es el ID de la cuenta, para que el nombre sea único en todo AWS.
+@FIG Figura 4|Bloqueo del Acceso Público|guia/g04a-s3-bloqueo.png|Las copias de seguridad no deben ser visibles desde internet.
+@N 3.	Bloquear todo el acceso público: se dejó marcado.
+@FIG Figura 5|Botón para Crear el Bucket|guia/g04-s3-crear-boton.png|Al final del formulario.
+@N 4.	Se pulsó Crear bucket. El resto de opciones quedó con sus valores predeterminados.
+@H1 Etapa 4: Grupo de Seguridad
+@P El grupo de seguridad es el firewall del servidor: decide qué puertos se pueden usar desde internet. Se creó en EC2, Red y seguridad, Security Groups, con el nombre puno-turismo-sg y cuatro reglas de entrada.
+@FIG Figura 6|Reglas de Entrada del Grupo puno-turismo-sg|guia/g14-sg-reglas.png|Cuatro reglas de entrada.
+@N 1.	HTTPS, puerto 443: la página segura del portal, abierta a todos.
+@N 2.	HTTP, puerto 80: necesario para obtener el certificado HTTPS; Caddy redirige a HTTPS.
+@N 3.	TCP personalizado, puerto 5678: el editor de n8n, abierto solo para la IP del administrador.
+@N 4.	SSH, puerto 22: acceso de emergencia por terminal.
+@N 5.	Editar reglas de entrada: botón para agregar o cambiar reglas, por ejemplo cuando cambia la IP del administrador.
+@H1 Etapa 5: Creación del Servidor EC2
+@P En EC2, Instancias, se pulsó Lanzar instancias. El asistente se completó de arriba hacia abajo, como muestran las Figuras 7 a 13 (AWS, s.f.-c).
+@FIG Figura 7|Nombre e Imagen del Servidor|guia/g06-ec2-nombre-ami.png|Primera parte del asistente Lanzar una instancia.
+@N 1.	Nombre: puno-turismo.
+@N 2.	Imagen: Amazon Linux, en la pestaña Inicio rápido.
+@N 3.	AMI: Amazon Linux 2023, 64 bits (x86), apta para la capa gratuita.
+@FIG Figura 8|Tipo de Instancia y Par de Claves|guia/g07-ec2-tipo-llave.png|Se eligió t3.large porque Liferay necesita al menos 4 GB de memoria.
+@N 4.	Tipo de instancia: t3.large (2 vCPU y 8 GiB de memoria). Se abrió la lista, se escribió t3.large en el buscador y se eligió.
+@N 5.	Par de claves: vockey, la llave que trae el Learner Lab.
+@FIG Figura 9|Configuración de Red|guia/g08-ec2-red.png|Se usó el grupo de seguridad de la Etapa 4.
+@N 6.	Firewall: Seleccionar un grupo de seguridad existente.
+@N 7.	Grupos de seguridad comunes: se abrió la lista y se escribió puno.
+@N 8.	Grupo elegido: puno-turismo-sg.
+@FIG Figura 10|Almacenamiento|guia/g09-ec2-almacenamiento.png|El disco guarda Docker, las imágenes y los datos.
+@N 9.	Tamaño: se cambió de 8 a 30 GiB, porque las imágenes de Liferay y n8n ocupan varios gigabytes.
+@N 10.	Tipo de volumen: gp3, el disco SSD de uso general.
+@FIG Figura 11|Perfil de Instancia de IAM|guia/g10-ec2-iam.png|Dentro de Detalles avanzados.
+@N 11.	Se desplegó la sección Detalles avanzados.
+@N 12.	Perfil de instancia de IAM: LabInstanceProfile. Da permiso al servidor para usar S3 y Systems Manager sin guardar claves en él.
+@FIG Figura 12|Datos de Usuario|guia/g11-ec2-userdata.png|Script que se ejecuta solo la primera vez que el servidor arranca.
+@N 13.	Datos de usuario: se pegó el contenido de deploy/aws/user-data.sh. El script actualiza el sistema, instala Docker, Docker Compose y Git, y crea memoria de intercambio (swap).
+@FIG Figura 13|Resumen y Botón Lanzar Instancia|guia/g12-ec2-lanzar.png|Panel derecho del asistente.
+@N 14.	Resumen: se revisó que dijera Amazon Linux 2023, t3.large, puno-turismo-sg y 30 GiB.
+@N 15.	Se pulsó Lanzar instancia.
+@P Unos minutos después, la instancia apareció en la lista con estado En ejecución (Figura 14).
+@FIG Figura 14|Instancia en Ejecución|guia/g13-ec2-instancias.png|EC2, Instancias, filtrado por estado running.
+@N 1.	Nombre de la instancia: puno-turismo.
+@N 2.	ID de la instancia: i-0f905a0105ecb0bca.
+@N 3.	Tipo: t3.large, con el estado En ejecución y 3/3 comprobaciones superadas.
+@N 4.	Lanzar instancias: el botón con el que se abrió el asistente.
+@H1 Etapa 6: Dirección IP Elástica
+@P Cada vez que el Learner Lab se apaga, la IP pública del servidor cambia. Para que la dirección del portal sea siempre la misma se reservó una IP elástica (AWS, s.f.-d).
+@FIG Figura 15|Asignar Dirección IP Elástica|guia/g15-eip-asignar.png|EC2, Red y seguridad, Direcciones IP elásticas, Asignar dirección IP elástica.
+@N 1.	Grupo de direcciones: El grupo de direcciones IPv4 de Amazon.
+@N 2.	Se pulsó Asignar. AWS entregó la IP 32.201.178.204.
+@FIG Figura 16|IP Elástica Asociada al Servidor|guia/g16-eip-asociar.png|Detalle de la IP elástica.
+@N 1.	Dirección IP asignada: 32.201.178.204.
+@N 2.	Instancia asociada: i-0f905a0105ecb0bca (puno-turismo).
+@N 3.	Botón Dirección IP elástica asociada: ahí se eligió la instancia puno-turismo y se pulsó Asociar.
+@P Con esta IP, el portal quedó en https://32-201-178-204.sslip.io. El servicio sslip.io convierte la IP en un nombre de dominio, que Caddy necesita para pedir el certificado HTTPS (Caddy, s.f.).
+@H1 Etapa 7: Conexión al Servidor y Despliegue
+@P Para escribir comandos en el servidor no se usó SSH, sino Session Manager, que abre la terminal en el navegador sin abrir puertos adicionales (AWS, s.f.-e).
+@FIG Figura 17|Conectarse a la Instancia|guia/g17-conectar.png|EC2, Instancias, puno-turismo, botón Conectar.
+@N 1.	Pestaña Session Manager.
+@N 2.	Botón Conectar: abre la terminal del servidor en una pestaña nueva.
+@P En la terminal se escribieron los comandos de la Figura 18.
+@FIG Figura 18|Comprobación de Docker y Descarga del Código|guia/g18-terminal-docker-git.png|Terminal de Session Manager.
+@N 1.	sudo su - ec2-user: cambia al usuario ec2-user, dueño de la carpeta del proyecto.
+@N 2.	docker --version && docker compose version: comprueba que el script de datos de usuario instaló Docker 25 y Docker Compose 2.29.
+@N 3.	git clone https://github.com/YakelinChipana81/turismo-puno-aws.git: descarga el proyecto desde GitHub.
+@N 4.	ls: muestra las carpetas descargadas (deploy, liferay-portlet, manuales, n8n) y el archivo docker-compose.yml.
+@P Después se copió .env.example como .env, se completaron las claves y se levantaron los servicios con docker compose up -d. La Figura 19 muestra las variables que se configuran y los servicios en funcionamiento.
+@FIG Figura 19|Variables de Configuración y Servicios Activos|guia/g19-terminal-servicios.png|Las claves reales solo están en el archivo .env del servidor.
+@N 1.	cat .env.example: lista las variables que se completan en .env, entre ellas SITE_ADDRESS, PUBLIC_URL, GEMINI_API_KEY y MP_ACCESS_TOKEN.
+@N 2.	docker compose ps: los servicios db (PostgreSQL), liferay, n8n y proxy (Caddy) aparecen con estado Up; la base de datos y Liferay además figuran como healthy.
+@H1 Etapa 8: Configuración de n8n
+@P n8n se abre en http://32.201.178.204:5678. La primera vez se creó la cuenta de propietario; después se ingresa con correo y contraseña (n8n, s.f.).
+@FIG Figura 20|Inicio de Sesión en n8n|guia/g28-n8n-login.png|Pantalla Sign in.
+@N 1.	Email: correo de la cuenta de n8n.
+@N 2.	Password: contraseña de la cuenta.
+@N 3.	Se pulsó Sign in.
+@FIG Figura 21|Flujos de Trabajo del Proyecto|guia/g29-n8n-flujos.png|Overview, pestaña Workflows.
+@N 1.	Asistente Turismo Puno: responde el chat y la voz con Gemini.
+@N 2.	Pagos: consultar estado: confirma el pago cuando el cliente vuelve a la tienda.
+@N 3.	Pagos: notificación de Mercado Pago: recibe el aviso de pago.
+@N 4.	Pagos: crear pago con Mercado Pago: genera la orden de pago.
+@N 5.	Interruptor Active: los cuatro flujos deben estar en verde.
+@FIG Figura 22|Flujo del Asistente|guia/g30-n8n-flujo-chat.png|Se abrió con un clic en Asistente Turismo Puno.
+@N 1.	Webhook Chat: recibe la pregunta enviada desde la página.
+@N 2.	Base de conocimiento Puno: detecta el tema y prepara la consulta con los datos de Puno y los precios.
+@N 3.	Gemini: envía la consulta a la inteligencia artificial de Google (Google, s.f.).
+@N 4.	Combinar respuesta: usa la respuesta de Gemini o, si falla, la respuesta de reglas.
+@N 5.	Responder: devuelve la respuesta al chat.
+@N 6.	Active: el flujo queda escuchando en la dirección /webhook/puno-chat.
+@FIG Figura 23|Configuración del Nodo Gemini|guia/g31-n8n-nodo-gemini.png|Se abrió con doble clic sobre el nodo Gemini.
+@N 1.	Method: POST.
+@N 2.	URL: la dirección de la API de Gemini; el modelo se toma de la variable GEMINI_MODEL.
+@N 3.	Send Headers: activado, para enviar la clave.
+@N 4.	Name: x-goog-api-key.
+@N 5.	Value: {{ $env.GEMINI_API_KEY }}. La clave se lee del archivo .env; por eso n8n muestra "not accessible via UI" y la clave nunca aparece en pantalla.
+@FIG Figura 24|Flujo de Pagos|guia/g33-n8n-flujo-pagos.png|Pagos: crear pago con Mercado Pago.
+@N 1.	Webhook Crear pago: recibe la reserva (tour, fecha, personas, nombre y correo).
+@N 2.	Validar reserva: revisa los datos y calcula el total con el precio del catálogo del servidor.
+@N 3.	¿Reserva válida?: si hay errores, la reserva va directo a la respuesta con el mensaje de error.
+@N 4.	Mercado Pago: crear preferencia: crea la orden de pago.
+@N 5.	Respuesta de pago: arma la respuesta con el enlace de pago.
+@N 6.	Responder pago: devuelve el enlace a la página.
+@FIG Figura 25|Configuración del Nodo Mercado Pago|guia/g34-n8n-nodo-mp.png|Se abrió con doble clic sobre el nodo.
+@N 1.	Method: POST.
+@N 2.	URL: https://api.mercadopago.com/checkout/preferences (Mercado Pago, s.f.).
+@N 3.	Name: Authorization.
+@N 4.	Value: Bearer {{ $env.MP_ACCESS_TOKEN }}. El token de prueba también se lee del archivo .env.
+@FIG Figura 26|Historial de Ejecuciones|guia/g35-n8n-ejecuciones.png|Cada pregunta al asistente queda registrada.
+@N 1.	Pestaña Executions del flujo.
+@N 2.	Ejecución elegida en la lista, con la fecha y el tiempo que tomó.
+@N 3.	Resultado: Succeeded en 1,025 segundos. En el lienzo, los cinco nodos tienen un visto verde.
+@H1 Etapa 9: Publicación de la Tienda en Liferay
+@P La tienda es un módulo de Liferay (portlet) que se compila e instala solo al levantar los servicios (Liferay, s.f.). Se ingresó como administrador para colocarla en la página principal.
+@FIG Figura 27|Inicio de Sesión del Administrador|guia/g27-ingresar.png|https://32-201-178-204.sslip.io/c/portal/login
+@N 1.	Dirección de correo: test@liferay.com.
+@N 2.	Contraseña del administrador.
+@N 3.	Se pulsó Acceder.
+@N 4.	Crear cuenta: enlace que usan los visitantes para registrarse.
+@FIG Figura 28|Páginas del Sitio|guia/g36-lr-paginas.png|Menú de producto, Generador del sitio, Páginas del sitio web.
+@N 1.	Opción Páginas, dentro de Generador del sitio.
+@N 2.	Página Turismo Puno: página de widget, en primer lugar para que sea la portada.
+@N 3.	Botón Nuevo (+): crea una página. Se eligió Página de widget, con el nombre Turismo Puno y diseño de 1 columna.
+@FIG Figura 29|Colocación del Widget Turismo Puno|guia/g37-lr-widget.png|Panel Añadir de la página.
+@N 1.	Botón Añadir (+) de la barra superior.
+@N 2.	Buscador de widgets: se escribió Turismo.
+@N 3.	Widget Turismo Puno: se arrastró a la columna de la página.
+@FIG Figura 30|Usuarios Registrados|guia/g38-lr-usuarios.png|Menú de aplicaciones, Panel de control, Usuarios y organizaciones.
+@N 1.	Pestaña Usuarios: lista de cuentas, incluidas las que crean los visitantes con Registrarse.
+@N 2.	Botón Nuevo (+): crea una cuenta a mano.
+@H1 Etapa 10: Prueba de la Tienda como Cliente
+@P Con todo configurado, se probó la tienda desde el navegador como lo haría un turista.
+@FIG Figura 31|Portada de la Tienda|guia/g20-portada.png|https://32-201-178-204.sslip.io
+@N 1.	Menú de secciones: Tours, Destinos, Candelaria, Itinerarios, Información y Preguntas.
+@N 2.	Ingresar y Registrarse: llevan al inicio de sesión y a crear cuenta de Liferay.
+@N 3.	Reservar tour: lleva al catálogo.
+@N 4.	Reserva rápida: se elige tour, fecha y personas sin bajar por la página.
+@N 5.	Botón del asistente Qori.
+@FIG Figura 32|Catálogo de Tours|guia/g21-tours.png|Sección Tours más populares.
+@N 1.	Duración del tour.
+@N 2.	Lo que incluye.
+@N 3.	Precio por persona en soles.
+@N 4.	Botón Reservar: abre la ventana de reserva.
+@FIG Figura 33|Ventana de Reserva|guia/g22-reserva.png|Reserva del tour Uros, Amantaní y Taquile para 2 personas.
+@N 1.	Tour elegido y su precio.
+@N 2.	Fecha del tour.
+@N 3.	Número de personas, con los botones − y +.
+@N 4.	Nombre completo.
+@N 5.	Correo.
+@N 6.	Resumen: S/ 260 × 2 personas, total S/ 520.
+@N 7.	Pagar con Mercado Pago: n8n valida la reserva, crea la orden y abre la página de pago de Mercado Pago.
+@FIG Figura 34|Asistente Qori|guia/g23-chat.png|Ventana del chat al abrirlo.
+@N 1.	Accesos directos: Tours y precios, Candelaria, Cómo llegar e Itinerario de 2 días.
+@N 2.	Caja para escribir la pregunta.
+@N 3.	Micrófono: para preguntar por voz.
+@N 4.	Parlante: activa o silencia la lectura en voz alta.
+@N 5.	Nueva conversación.
+@N 6.	Indicador del motor que responde.
+@FIG Figura 35|Respuesta del Asistente con Gemini|guia/g24-chat-gemini.png|Pregunta: ¿Qué tour me recomiendas para un día y cuánto cuesta para 2 personas?
+@N 1.	Pregunta escrita por el cliente.
+@N 2.	Etiqueta Gemini: la respuesta la redactó la inteligencia artificial.
+@N 3.	Tarjetas de tours con el botón Reservar.
+@N 4.	Sugerencias para seguir la conversación.
+@FIG Figura 36|Registro de un Visitante (Parte 1)|guia/g25-registro-1.png|Formulario que abre el botón Registrarse.
+@N 1.	Nombre de usuario.
+@N 2.	Dirección de correo.
+@N 3.	Nombre.
+@N 4.	Apellido.
+@FIG Figura 37|Registro de un Visitante (Parte 2)|guia/g26-registro-2.png|Final del mismo formulario.
+@N 5.	Contraseña.
+@N 6.	Repetir la contraseña.
+@N 7.	Imagen con el código de verificación (CAPTCHA).
+@N 8.	Campo donde se escribe el código.
+@N 9.	Botón Guardar: crea la cuenta.
+@H1 Etapa 11: Copia de Seguridad Automática
+@P El script deploy/aws/instalar-backup.sh programó un temporizador que todos los días, a las 03:00 hora de Lima, guarda la base de datos, los documentos, los datos de n8n y la configuración en el bucket de S3 (PostgreSQL Global Development Group, s.f.).
+@FIG Figura 38|Comprobación del Backup|guia/g32-terminal-backup.png|Terminal de Session Manager.
+@N 1.	systemctl list-timers puno-backup.timer: muestra la próxima ejecución del backup (08:00 UTC, que son las 03:00 en Lima).
+@N 2.	aws s3 ls s3://puno-turismo-125389507342/backups/: lista las copias guardadas en S3, una carpeta por fecha y hora.
+@P Con esta etapa quedó terminado el proyecto: la tienda está publicada con HTTPS en AWS, el asistente responde con Gemini, los pagos pasan por Mercado Pago, los visitantes pueden registrarse y el sistema se respalda cada día.
+@PB
+@H1 Referencias
+@REF Amazon Web Services. (s.f.-a). *AWS Academy Learner Lab*. Recuperado el 17 de diciembre de 2026, de https://aws.amazon.com/es/training/awsacademy/
+@REF Amazon Web Services. (s.f.-b). *¿Qué es Amazon S3?* Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AmazonS3/latest/userguide/Welcome.html
+@REF Amazon Web Services. (s.f.-c). *Lanzar una instancia con el nuevo asistente de lanzamiento de instancias*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/ec2-launch-instance-wizard.html
+@REF Amazon Web Services. (s.f.-d). *Direcciones IP elásticas*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/AWSEC2/latest/UserGuide/elastic-ip-addresses-eip.html
+@REF Amazon Web Services. (s.f.-e). *AWS Systems Manager Session Manager*. Recuperado el 17 de diciembre de 2026, de https://docs.aws.amazon.com/es_es/systems-manager/latest/userguide/session-manager.html
+@REF Caddy. (s.f.). *Automatic HTTPS*. Recuperado el 17 de diciembre de 2026, de https://caddyserver.com/docs/automatic-https
+@REF GitHub. (s.f.). *Clonar un repositorio*. GitHub Docs. Recuperado el 17 de diciembre de 2026, de https://docs.github.com/es/repositories/creating-and-managing-repositories/cloning-a-repository
+@REF Google. (s.f.). *Gemini API*. Google AI for Developers. Recuperado el 17 de diciembre de 2026, de https://ai.google.dev/gemini-api/docs
+@REF Liferay. (s.f.). *Liferay Learn*. Recuperado el 17 de diciembre de 2026, de https://learn.liferay.com/
+@REF Mercado Pago. (s.f.). *Checkout Pro: resumen*. Mercado Pago Developers. Recuperado el 17 de diciembre de 2026, de https://www.mercadopago.com.pe/developers/es/docs/checkout-pro/overview
+@REF n8n. (s.f.). *Webhook*. Recuperado el 17 de diciembre de 2026, de https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.webhook/
+@REF PostgreSQL Global Development Group. (s.f.). *pg_dump*. Recuperado el 17 de diciembre de 2026, de https://www.postgresql.org/docs/current/app-pgdump.html

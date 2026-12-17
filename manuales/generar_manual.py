@@ -156,7 +156,7 @@ def tabla(doc, etiqueta, titulo, filas, nota):
 
 
 def figura(doc, etiqueta, titulo, archivo, nota):
-    ruta = CAPTURAS / archivo
+    ruta = CAPTURAS / archivo if (CAPTURAS / archivo).exists() else AQUI / archivo
     parrafo(doc, '**' + etiqueta + '**', keep=True)
     parrafo(doc, '*' + titulo + '*', keep=True)
     ancho_px, alto_px = Image.open(ruta).size
