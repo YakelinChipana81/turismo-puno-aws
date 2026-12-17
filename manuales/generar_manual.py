@@ -90,9 +90,11 @@ def runs(p, texto, tam=None, fuente=None):
             r.font.name = fuente
 
 
-def parrafo(doc, texto='', sangria=False, centro=False, sangria_francesa=False, keep=False, tam=None, simple=False):
+def parrafo(doc, texto='', sangria=False, centro=False, sangria_francesa=False, keep=False, tam=None, simple=False, justificar=False):
     p = doc.add_paragraph()
     pf = p.paragraph_format
+    if justificar:
+        pf.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     if sangria:
         pf.first_line_indent = Cm(1.27)
     if centro:
@@ -149,7 +151,7 @@ def tabla(doc, etiqueta, titulo, filas, nota):
     tr = t.rows[0]._tr.get_or_add_trPr()
     th = OxmlElement('w:tblHeader'); th.set(qn('w:val'), 'true'); tr.append(th)
     if nota:
-        parrafo(doc, '*Nota.* ' + nota)
+        parrafo(doc, '*Nota.* ' + nota, justificar=True)
     parrafo(doc)
 
 
@@ -168,7 +170,7 @@ def figura(doc, etiqueta, titulo, archivo, nota):
     p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
     p.paragraph_format.keep_with_next = True
     p.add_run().add_picture(str(ruta), width=Cm(ancho))
-    nota_p = parrafo(doc, '*Nota.* ' + nota)
+    nota_p = parrafo(doc, '*Nota.* ' + nota, justificar=True)
     nota_p.paragraph_format.space_after = Pt(12)
 
 
@@ -251,15 +253,15 @@ def generar(contenido: Path, salida: Path, caratula: Path = None, tipo: str = ''
         elif marca in ('@H1', '@H2', '@H3'):
             doc.add_heading(texto, level=int(marca[2]))
         elif marca == '@P':
-            parrafo(doc, texto, sangria=True)
+            parrafo(doc, texto, sangria=True, justificar=True)
         elif marca == '@NOTA':
-            parrafo(doc, texto)
+            parrafo(doc, texto, justificar=True)
         elif marca == '@N':
-            p = parrafo(doc, texto)
+            p = parrafo(doc, texto, justificar=True)
             p.paragraph_format.left_indent = Cm(1.9); p.paragraph_format.first_line_indent = Cm(-0.63)
             p.paragraph_format.tab_stops.add_tab_stop(Cm(1.9))
         elif marca == '@B':
-            p = parrafo(doc, '•\t' + texto)
+            p = parrafo(doc, '•\t' + texto, justificar=True)
             p.paragraph_format.left_indent = Cm(1.9); p.paragraph_format.first_line_indent = Cm(-0.63)
             p.paragraph_format.tab_stops.add_tab_stop(Cm(1.9))
         elif marca == '@REF':
